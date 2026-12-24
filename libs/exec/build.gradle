@@ -29,6 +29,6 @@ dependencies {
     implementation libs.jsr305
 
     testImplementation libs.junit4
-    testImplementation libs.mockito.all
+    testImplementation libs.mockito.core
     testImplementation libs.kotlin.test
 }

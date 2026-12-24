@@ -65,7 +65,13 @@ Please report issues at https://github.com/alt236/tabclirun/issues
 
 ## Build Instructions
 
-Linux/Mac: `mvn clean package && chmod +x target/tabclirun-X.X.jar`
+Build the executable JAR with Gradle:
+
+```sh
+./gradlew clean test shadowJar
+```
+
+The JAR is written to `app/build/libs/tabclirun-1.1.0-SNAPSHOT-all.jar`.
 
 ## Versions
 
