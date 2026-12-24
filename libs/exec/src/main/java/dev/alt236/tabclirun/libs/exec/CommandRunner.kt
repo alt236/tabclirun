@@ -4,6 +4,7 @@ import dev.alt236.tabclirun.libs.exec.result.InternalResult
 import dev.alt236.tabclirun.libs.exec.result.Line
 import org.apache.commons.exec.CommandLine
 import org.apache.commons.exec.DefaultExecutor
+import org.apache.commons.exec.ExecuteException
 import java.io.PrintWriter
 import java.io.StringWriter
 
@@ -23,6 +24,8 @@ internal class CommandRunner {
             val lines = collector.lines
 
             InternalResult(exitCode, lines)
+        } catch (e: ExecuteException) {
+            InternalResult(e.exitValue, collector.lines)
         } catch (e: Exception) {
             e.toResult()
         }

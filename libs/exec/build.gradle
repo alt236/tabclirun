@@ -28,7 +28,6 @@ dependencies {
     implementation libs.commons.exec
     implementation libs.jsr305
 
-    testImplementation libs.junit4
-    testImplementation libs.mockito.core
-    testImplementation libs.kotlin.test
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
 }

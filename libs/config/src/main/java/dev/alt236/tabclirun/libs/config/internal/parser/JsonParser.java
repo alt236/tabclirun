@@ -11,6 +11,7 @@ import java.awt.*;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +30,7 @@ public class JsonParser {
 
     public List<Command> parse(final File file, final String target) {
         final Settings settings = parseFile(file);
+        checkNullity(settings, "Settings cannot be null!");
         return map(settings, target);
     }
 
@@ -40,6 +42,8 @@ public class JsonParser {
             System.err.println(errorMessage);
             throw new IllegalArgumentException(errorMessage);
         }
+
+        checkNullity(settings.getCommands(), "Commands missing from file");
 
         final List<Command> retVal = new ArrayList<>();
         for (final dev.alt236.tabclirun.libs.config.internal.model.Command inputCommand : settings.getCommands()) {
@@ -81,20 +85,19 @@ public class JsonParser {
         for (final Command command : retVal) {
             final String name = command.getName();
             if (names.contains(name)) {
-                System.err.println("Names have to be unique. '" + name + "' is used twice");
-                System.exit(1);
+                throw new IllegalArgumentException("Names have to be unique. '" + name + "' is used twice");
             }
             names.add(name);
         }
     }
 
     private Settings parseFile(final File file) {
-        final JsonReader reader;
-        try {
-            reader = new JsonReader(new FileReader(file));
+        try (JsonReader reader = new JsonReader(new FileReader(file))) {
             return gson.fromJson(reader, Settings.class);
         } catch (FileNotFoundException e) {
             throw new IllegalStateException(e.getMessage(), e);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not read settings file: " + file, e);
         }
 
     }
