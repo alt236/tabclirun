@@ -40,12 +40,14 @@ class View {
         tabHost.addTab(command);
     }
 
-    int findTabWithName(String name) {
-        return tabHost.findTabWithName(name);
-    }
-
-    void setTabData(int tabIndex, CommandOutput commandOutput) {
-        SwingUtilities.invokeLater(() -> tabHost.setTabData(tabIndex, commandOutput));
+    void setTabData(String commandName, CommandOutput commandOutput) {
+        SwingUtilities.invokeLater(() -> {
+            final int tabIndex = tabHost.findTabWithName(commandName);
+            if (tabIndex < 0) {
+                throw new IllegalStateException("Did not find a tab named '" + commandName + "'");
+            }
+            tabHost.setTabData(tabIndex, commandOutput);
+        });
     }
 
     private void setupApplicationLookAndFeel() {
