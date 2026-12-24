@@ -21,10 +21,14 @@ class CutCopyPasteMenu {
         addAction(PasteAction(), KeyEvent.VK_V, "Paste")
     }
 
-    private fun addAction(action: TextAction, key: Int, text: String) {
+    private fun addAction(
+        action: TextAction,
+        key: Int,
+        text: String,
+    ) {
         action.putValue(
             AbstractAction.ACCELERATOR_KEY,
-            KeyStroke.getKeyStroke(key, InputEvent.CTRL_DOWN_MASK)
+            KeyStroke.getKeyStroke(key, InputEvent.CTRL_DOWN_MASK),
         )
         action.putValue(AbstractAction.NAME, text)
         menu.add(JMenuItem(action))

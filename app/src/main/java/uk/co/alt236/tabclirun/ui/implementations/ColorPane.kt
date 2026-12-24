@@ -8,12 +8,14 @@ import javax.swing.text.StyleConstants
 import javax.swing.text.StyleContext
 
 class ColorPane : JTextPane() {
-
     init {
         CutCopyPasteMenu().attach(this)
     }
 
-    fun append(color: Color?, text: String?) {
+    fun append(
+        color: Color?,
+        text: String?,
+    ) {
         val style = StyleContext.getDefaultStyleContext()
         val attr = style.addAttribute(SimpleAttributeSet.EMPTY, StyleConstants.Foreground, color)
         val len = document.length // same value as getText().length();
@@ -23,12 +25,15 @@ class ColorPane : JTextPane() {
         replaceSelection(text) // there is no selection, so inserts at caret
     }
 
-    fun set(color: Color?, text: String?) {
+    fun set(
+        color: Color?,
+        text: String?,
+    ) {
         val doc = DefaultStyledDocument()
         val attr = SimpleAttributeSet()
         attr.addAttribute(StyleConstants.Foreground, color)
 
-        doc.insertString(0, text, attr);
+        doc.insertString(0, text, attr)
         document = doc
     }
 }

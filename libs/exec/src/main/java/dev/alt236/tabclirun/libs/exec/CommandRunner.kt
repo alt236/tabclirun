@@ -19,18 +19,18 @@ internal class CommandRunner {
         collector: OutputCollector,
         commandline: CommandLine,
     ) {
-        _result = try {
-            val exitCode = executor.execute(commandline)
-            val lines = collector.lines
+        _result =
+            try {
+                val exitCode = executor.execute(commandline)
+                val lines = collector.lines
 
-            InternalResult(exitCode, lines)
-        } catch (e: ExecuteException) {
-            InternalResult(e.exitValue, collector.lines)
-        } catch (e: Exception) {
-            e.toResult()
-        }
+                InternalResult(exitCode, lines)
+            } catch (e: ExecuteException) {
+                InternalResult(e.exitValue, collector.lines)
+            } catch (e: Exception) {
+                e.toResult()
+            }
     }
-
 
     private fun Exception.toResult(): InternalResult {
         val sw = StringWriter()
@@ -38,9 +38,13 @@ internal class CommandRunner {
         this.printStackTrace(pw)
 
         val stackTrace = sw.toString() // stack trace as a string
-        val stringLines = listOf(*stackTrace.split("\\r?\\n".toRegex())
-            .dropLastWhile { it.isEmpty() }
-            .toTypedArray())
+        val stringLines =
+            listOf(
+                *stackTrace
+                    .split("\\r?\\n".toRegex())
+                    .dropLastWhile { it.isEmpty() }
+                    .toTypedArray(),
+            )
 
         val lines = stringLines.map { Line(it, true) }
         return InternalResult(-1, lines)

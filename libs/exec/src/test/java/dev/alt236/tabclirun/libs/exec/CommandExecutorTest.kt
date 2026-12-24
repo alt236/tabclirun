@@ -1,12 +1,12 @@
 package dev.alt236.tabclirun.libs.exec
 
 import dev.alt236.tabclirun.libs.exec.result.CommandOutput
-import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 class CommandExecutorTest {
     @TempDir
@@ -61,8 +61,9 @@ class CommandExecutorTest {
         val missingExecutable = File(tempDir, "missing executable")
 
         // WHEN
-        val result: CommandOutput = CommandExecutor(verbose = false)
-            .executeCommand("\"${missingExecutable.absolutePath}\"")
+        val result: CommandOutput =
+            CommandExecutor(verbose = false)
+                .executeCommand("\"${missingExecutable.absolutePath}\"")
 
         // THEN
         assertEquals(-1, result.exitCode)
@@ -72,11 +73,16 @@ class CommandExecutorTest {
     }
 
     private fun fixtureCommand(mode: String): String {
-        val javaExecutable = File(
-            System.getProperty("java.home"),
-            "bin${File.separator}java${if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""}"
-        )
-        val testClasses = File(CommandExecutorFixture::class.java.protectionDomain.codeSource.location.toURI())
+        val javaExecutable =
+            File(
+                System.getProperty("java.home"),
+                "bin${File.separator}java${if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""}",
+            )
+        val testClasses =
+            File(
+                CommandExecutorFixture::class.java.protectionDomain.codeSource.location
+                    .toURI(),
+            )
         return "\"${javaExecutable.absolutePath}\" -cp \"${testClasses.absolutePath}\" " +
             "${CommandExecutorFixture::class.java.name} $mode"
     }
