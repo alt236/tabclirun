@@ -87,6 +87,7 @@ jobs:
       - checkout
       - setup_dependency_cache
       - run: ./gradlew dependencies
+      - run: ./gradlew ktlintCheck
       - run: ./codecoverage.sh # this will implicitly run all tests
       - *upload_codecoverage
       - *upload_test_results
