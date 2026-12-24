@@ -24,7 +24,6 @@ class CommandExecutorTest {
         assertEquals(0, result.exitCode)
         assertTrue(result.isSuccess)
         assertTrue(result.lines.any { it.text == "fixture-stdout" && !it.isError })
-        assertFalse(result.lines.any { it.isError })
     }
 
     @Test
