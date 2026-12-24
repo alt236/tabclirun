@@ -43,7 +43,7 @@ download_dependencies: &download_dependencies
 upload_codecoverage: &upload_codecoverage
   store_artifacts:
     destination: codecoverage
-    path: ~/repo/build/reports/kover/merged/
+    path: ~/repo/build/reports/kover/html/
 
 upload_test_results: &upload_test_results
   run:
@@ -69,7 +69,7 @@ jobs:
   build:
     docker:
       # specify the version you desire here
-      - image: cimg/openjdk:8.0.345
+      - image: cimg/openjdk:17.0
 
       # Specify service dependencies here if necessary
       # CircleCI maintains a library of pre-built images

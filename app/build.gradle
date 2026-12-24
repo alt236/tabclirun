@@ -43,6 +43,10 @@ jar {
 shadowJar {
     archiveBaseName.set(jar_name)
     archiveVersion.set(jar_version)
+
+    filesMatching("META-INF/*.kotlin_module") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
 }
 
 dependencies {
@@ -50,14 +54,11 @@ dependencies {
     implementation project(":libs:exec")
 
     implementation libs.commons.cli
-    implementation libs.commons.io
-    implementation libs.commons.text
     implementation libs.google.gson
     implementation libs.jsr305
     implementation libs.rxjava2.rxjava
 
     testImplementation libs.junit4
-    testImplementation libs.mockito.all
+    testImplementation libs.mockito.core
     testImplementation libs.kotlin.test
 }
-
