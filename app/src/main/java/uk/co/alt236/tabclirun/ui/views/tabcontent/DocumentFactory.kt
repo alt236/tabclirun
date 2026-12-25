@@ -7,7 +7,9 @@ import javax.swing.text.Document
 import javax.swing.text.SimpleAttributeSet
 import javax.swing.text.StyleConstants
 
-internal class DocumentFactory(private val colors: CommandColors) {
+internal class DocumentFactory(
+    private val colors: CommandColors,
+) {
     private val attrNormalText by lazy {
         val attr = SimpleAttributeSet()
         attr.addAttribute(StyleConstants.Foreground, colors.textColor)
@@ -20,13 +22,12 @@ internal class DocumentFactory(private val colors: CommandColors) {
         attr
     }
 
-    fun getDocument(commandOutput: CommandOutput): DocumentWrapper {
-        return when {
+    fun getDocument(commandOutput: CommandOutput): DocumentWrapper =
+        when {
             commandOutput.isOnlyStdOut -> createSolidDocument(attrNormalText, commandOutput)
             commandOutput.isOnlyStdErr -> createSolidDocument(attrErrorText, commandOutput)
             else -> createMixedDocument(commandOutput)
         }
-    }
 
     private fun createMixedDocument(commandOutput: CommandOutput): DocumentWrapper {
         val doc = DefaultStyledDocument()
@@ -43,8 +44,10 @@ internal class DocumentFactory(private val colors: CommandColors) {
         return DocumentWrapper(doc, "mixed")
     }
 
-
-    private fun createSolidDocument(textAttr: AttributeSet, commandOutput: CommandOutput): DocumentWrapper {
+    private fun createSolidDocument(
+        textAttr: AttributeSet,
+        commandOutput: CommandOutput,
+    ): DocumentWrapper {
         val doc = DefaultStyledDocument()
 
         val sb = StringBuilder()
@@ -56,5 +59,8 @@ internal class DocumentFactory(private val colors: CommandColors) {
         return DocumentWrapper(doc, "solid")
     }
 
-    data class DocumentWrapper(val document: Document, val method: String)
+    data class DocumentWrapper(
+        val document: Document,
+        val method: String,
+    )
 }

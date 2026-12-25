@@ -1,9 +1,5 @@
 package dev.alt236.tabclirun.libs.config
 
-import java.awt.Color
-import java.io.FileNotFoundException
-import java.nio.file.Files
-import java.nio.file.Path
 import com.google.gson.JsonSyntaxException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -12,6 +8,10 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.awt.Color
+import java.io.FileNotFoundException
+import java.nio.file.Files
+import java.nio.file.Path
 
 class ConfigParserTest {
     @TempDir
@@ -20,29 +20,30 @@ class ConfigParserTest {
     @Test
     fun `when settings contain global defaults and command overrides should apply resolved settings`() {
         // GIVEN
-        val settingsFile = writeSettings(
-            """
-            {
-              "globalSettings": {
-                "normalTextColor": "#112233",
-                "errorTextColor": "#223344",
-                "consoleColor": "#334455",
-                "disableAutoScroll": true
-              },
-              "commands": [
+        val settingsFile =
+            writeSettings(
+                """
                 {
-                  "name": "list",
-                  "command": "ls {param.target}",
-                  "normalTextColor": "#abcdef",
-                  "disableAutoScroll": false
-                },
-                {
-                  "command": "pwd"
+                  "globalSettings": {
+                    "normalTextColor": "#112233",
+                    "errorTextColor": "#223344",
+                    "consoleColor": "#334455",
+                    "disableAutoScroll": true
+                  },
+                  "commands": [
+                    {
+                      "name": "list",
+                      "command": "ls {param.target}",
+                      "normalTextColor": "#abcdef",
+                      "disableAutoScroll": false
+                    },
+                    {
+                      "command": "pwd"
+                    }
+                  ]
                 }
-              ]
-            }
-            """.trimIndent()
-        )
+                """.trimIndent(),
+            )
 
         // WHEN
         val commands = ConfigParser().parse(settingsFile.toFile(), "/tmp/target")
@@ -65,22 +66,24 @@ class ConfigParserTest {
     @Test
     fun `when commands have duplicate names should reject the settings`() {
         // GIVEN
-        val settingsFile = writeSettings(
-            """
-            {
-              "globalSettings": {},
-              "commands": [
-                {"name": "duplicate", "command": "first"},
-                {"name": "duplicate", "command": "second"}
-              ]
-            }
-            """.trimIndent()
-        )
+        val settingsFile =
+            writeSettings(
+                """
+                {
+                  "globalSettings": {},
+                  "commands": [
+                    {"name": "duplicate", "command": "first"},
+                    {"name": "duplicate", "command": "second"}
+                  ]
+                }
+                """.trimIndent(),
+            )
 
         // WHEN
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            ConfigParser().parse(settingsFile.toFile(), "")
-        }
+        val exception =
+            assertThrows(IllegalArgumentException::class.java) {
+                ConfigParser().parse(settingsFile.toFile(), "")
+            }
 
         // THEN
         assertTrue(exception.message!!.contains("duplicate"))
@@ -92,9 +95,10 @@ class ConfigParserTest {
         val settingsFile = writeSettings("""{"commands": []}""")
 
         // WHEN
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            ConfigParser().parse(settingsFile.toFile(), "")
-        }
+        val exception =
+            assertThrows(IllegalArgumentException::class.java) {
+                ConfigParser().parse(settingsFile.toFile(), "")
+            }
 
         // THEN
         assertEquals("Global settings missing from file", exception.message)
@@ -103,19 +107,21 @@ class ConfigParserTest {
     @Test
     fun `when a command string is missing should reject the command`() {
         // GIVEN
-        val settingsFile = writeSettings(
-            """
-            {
-              "globalSettings": {},
-              "commands": [{"name": "missing command"}]
-            }
-            """.trimIndent()
-        )
+        val settingsFile =
+            writeSettings(
+                """
+                {
+                  "globalSettings": {},
+                  "commands": [{"name": "missing command"}]
+                }
+                """.trimIndent(),
+            )
 
         // WHEN
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            ConfigParser().parse(settingsFile.toFile(), "")
-        }
+        val exception =
+            assertThrows(IllegalArgumentException::class.java) {
+                ConfigParser().parse(settingsFile.toFile(), "")
+            }
 
         // THEN
         assertEquals("Command cannot be null!", exception.message)
@@ -127,9 +133,10 @@ class ConfigParserTest {
         val settingsFile = writeSettings("""{"globalSettings": {}}""")
 
         // WHEN
-        val exception = assertThrows(IllegalArgumentException::class.java) {
-            ConfigParser().parse(settingsFile.toFile(), "")
-        }
+        val exception =
+            assertThrows(IllegalArgumentException::class.java) {
+                ConfigParser().parse(settingsFile.toFile(), "")
+            }
 
         // THEN
         assertEquals("Commands missing from file", exception.message)
@@ -152,9 +159,10 @@ class ConfigParserTest {
         val missingFile = tempDir.resolve("missing.json").toFile()
 
         // WHEN
-        val exception = assertThrows(IllegalStateException::class.java) {
-            ConfigParser().parse(missingFile, "")
-        }
+        val exception =
+            assertThrows(IllegalStateException::class.java) {
+                ConfigParser().parse(missingFile, "")
+            }
 
         // THEN
         assertInstanceOf(FileNotFoundException::class.java, exception.cause)
@@ -163,14 +171,15 @@ class ConfigParserTest {
     @Test
     fun `when a color is invalid should reject the settings`() {
         // GIVEN
-        val settingsFile = writeSettings(
-            """
-            {
-              "globalSettings": {"normalTextColor": "not-a-color"},
-              "commands": [{"command": "pwd"}]
-            }
-            """.trimIndent()
-        )
+        val settingsFile =
+            writeSettings(
+                """
+                {
+                  "globalSettings": {"normalTextColor": "not-a-color"},
+                  "commands": [{"command": "pwd"}]
+                }
+                """.trimIndent(),
+            )
 
         // WHEN / THEN
         assertThrows(NumberFormatException::class.java) {

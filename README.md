@@ -73,6 +73,9 @@ Build the executable JAR with Gradle:
 
 The JAR is written to `app/build/libs/tabclirun-1.1.0-SNAPSHOT-all.jar`.
 
+Check Kotlin formatting with `./gradlew ktlintCheck`. Run `./gradlew ktlintFormat`
+to automatically fix supported formatting issues.
+
 ## Versions
 
 * 1.0.0: First release

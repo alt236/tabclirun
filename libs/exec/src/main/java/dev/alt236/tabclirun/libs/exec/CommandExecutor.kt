@@ -7,8 +7,9 @@ import org.apache.commons.exec.PumpStreamHandler
 import kotlin.time.Duration
 import kotlin.time.measureTime
 
-class CommandExecutor(private val verbose: Boolean) {
-
+class CommandExecutor(
+    private val verbose: Boolean,
+) {
     fun executeCommand(command: String): CommandOutput {
         val collector = OutputCollector()
         val executor = DefaultExecutor.builder().get()
@@ -21,9 +22,10 @@ class CommandExecutor(private val verbose: Boolean) {
             println("START : '$command'")
         }
 
-        val elapsed: Duration = measureTime {
-            runner.run(executor, collector, commandline)
-        }
+        val elapsed: Duration =
+            measureTime {
+                runner.run(executor, collector, commandline)
+            }
 
         if (verbose) {
             println("END   : '$command' --> Time: $elapsed <--")
@@ -35,8 +37,7 @@ class CommandExecutor(private val verbose: Boolean) {
             command = command,
             executionDuration = elapsed,
             exitCode = internalResult.exitCode,
-            lines = internalResult.lines
+            lines = internalResult.lines,
         )
     }
-
 }

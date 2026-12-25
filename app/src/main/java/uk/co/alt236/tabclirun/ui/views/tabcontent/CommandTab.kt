@@ -12,7 +12,9 @@ import javax.swing.JScrollPane
 import javax.swing.JTextField
 import javax.swing.UIManager
 
-internal class CommandTab(verbose: Boolean) : JPanel() {
+internal class CommandTab(
+    verbose: Boolean,
+) : JPanel() {
     private val commandNameField = JTextField()
     private val commandOutputField = ColorPane()
     private val fontProvider = FontProvider()
@@ -20,7 +22,6 @@ internal class CommandTab(verbose: Boolean) : JPanel() {
 
     private lateinit var command: Command
     private lateinit var colors: CommandColors
-
 
     init {
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -64,5 +65,4 @@ internal class CommandTab(verbose: Boolean) : JPanel() {
         commandOutputField.font = Font(fontProvider.monospaceFontName, Font.PLAIN, defaultSize)
         commandOutputField.isEditable = false
     }
-
 }

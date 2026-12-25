@@ -9,6 +9,7 @@ google-gson = "2.15.0"
 jsr305 = "3.0.2"
 junit-jupiter = "5.14.5"
 junit-platform = "1.14.5"
+ktlint-gradle = "15.0.1"
 kotlin = "2.5.0"
 kover = "0.9.9"
 mockito-core = "5.25.0"
@@ -26,6 +27,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint-gradle" }
 test-logger = { id = "com.adarshr.test-logger", version.ref = "test-logger" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 shadowJar = { id = "com.gradleup.shadow", version.ref = "shadowJar" }
