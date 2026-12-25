@@ -13,6 +13,7 @@ public class OptionsBuilder {
 
     /*package*/ static final String ARG_VERBOSE = "v";
     /*package*/ static final String ARG_VERBOSE_LONG = "verbose";
+    /*package*/ static final String ARG_NO_FORMATTING_LONG = "no-formatting";
 
     private final Strings strings;
 
@@ -26,6 +27,7 @@ public class OptionsBuilder {
         options.addOption(createOptionSettings());
         options.addOption(createOptionTarget());
         options.addOption(createOptionVerbose());
+        options.addOption(createOptionNoFormatting());
 
         return options;
     }
@@ -57,6 +59,13 @@ public class OptionsBuilder {
                 .hasArg(false)
                 .required(false)
                 .desc(desc)
+                .build();
+    }
+
+    private Option createOptionNoFormatting() {
+        return Option.builder()
+                .longOpt(ARG_NO_FORMATTING_LONG)
+                .desc(strings.getString("cli_cmd_no_formatting"))
                 .build();
     }
 }

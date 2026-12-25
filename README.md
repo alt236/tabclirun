@@ -33,6 +33,9 @@ Source code: https://github.com/alt236/tabclirun
 Please report issues at https://github.com/alt236/tabclirun/issues
 ```
 
+Pass `--no-formatting` to display output without configured text or background
+colors. The command text and output remain monospaced.
+
 ## Sample settings file
 
 ```
@@ -72,6 +75,8 @@ Build the executable JAR with Gradle:
 ```
 
 The JAR is written to `app/build/libs/tabclirun-1.1.0-SNAPSHOT-all.jar`.
+The Compose Desktop JAR contains native libraries for the operating system and
+architecture used to build it; build separately for each target platform.
 
 Check Kotlin formatting with `./gradlew ktlintCheck`. Run `./gradlew ktlintFormat`
 to automatically fix supported formatting issues.

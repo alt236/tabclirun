@@ -4,7 +4,7 @@ import dev.alt236.tabclirun.libs.config.Command;
 import dev.alt236.tabclirun.libs.config.ConfigParser;
 import uk.co.alt236.tabclirun.cli.CommandLineOptions;
 import uk.co.alt236.tabclirun.resources.Resources;
-import uk.co.alt236.tabclirun.ui.TabsPresenter;
+import uk.co.alt236.tabclirun.ui.ComposeApplication;
 
 import java.io.File;
 import java.util.List;
@@ -17,9 +17,8 @@ class TabCliRun {
     }
 
     void execute(CommandLineOptions cliOptions) {
-        final TabsPresenter tabsPresenter = new TabsPresenter(resources, cliOptions.isVerbose());
         final List<Command> commands = getCommands(cliOptions);
-        tabsPresenter.present(commands);
+        ComposeApplication.show(commands, cliOptions.isVerbose(), cliOptions.isNoFormatting());
     }
 
     private List<Command> getCommands(CommandLineOptions cliOptions) {

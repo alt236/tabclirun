@@ -1,6 +1,8 @@
 plugins {
     id 'java'
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.shadowJar)
     alias(libs.plugins.test.logger)
@@ -10,7 +12,7 @@ plugins {
 def jar_name = "tabclirun"
 def jar_version = '1.1.0-SNAPSHOT'
 def jar_group = 'uk.co.alt236'
-def jar_main_class = ' uk.co.alt236.tabclirun.Main'
+def jar_main_class = 'uk.co.alt236.tabclirun.Main'
 
 
 kotlin {
@@ -29,6 +31,7 @@ group jar_group
 version jar_version
 
 repositories {
+    google()
     mavenCentral()
 }
 
@@ -58,7 +61,11 @@ dependencies {
     implementation libs.google.gson
     implementation libs.jsr305
     implementation libs.kotlinx.coroutines.core
+    implementation compose.desktop.currentOs
+    implementation compose.material
+    implementation libs.compose.icons.core
 
     testImplementation libs.junit.jupiter
+    testImplementation libs.kotlinx.coroutines.test
     testRuntimeOnly libs.junit.platform.launcher
 }
