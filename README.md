@@ -38,8 +38,10 @@ colors. The command text and output remain monospaced.
 Use the information button next to a command to see its render mode and output
 size. Character counts include displayed line breaks, exclude verbose details,
 and are measured in UTF-16 code units.
-Output is rendered in sections separated by blank lines. Sections remain
-selectable together; output without blank lines remains a single section.
+Output is rendered in virtualized sections separated by blank lines; sections
+longer than 5,000 lines are split further. Selection is limited to loaded
+sections; use **Copy all** to copy the complete displayed output, including
+verbose details or an error message.
 
 ## Sample settings file
 

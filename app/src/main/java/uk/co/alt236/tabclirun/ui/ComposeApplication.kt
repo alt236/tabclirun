@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +47,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -53,7 +59,9 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.alt236.tabclirun.libs.config.Command
 import dev.alt236.tabclirun.libs.exec.CommandExecutor
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.awt.datatransfer.StringSelection
 
 object ComposeApplication {
     @JvmStatic
@@ -94,16 +102,10 @@ private fun CommandWindow(
     }
     val scrollStates =
         tabs.map { tab ->
-            val vertical = rememberScrollState()
+            val vertical = rememberLazyListState()
             val horizontal = rememberScrollState()
-            LaunchedEffect(tab.command.name, tab.status) {
-                if (!tab.command.isDisableAutoScroll && tab.status !is CommandStatus.Running) {
-                    snapshotFlow { vertical.maxValue }.collectLatest { max -> vertical.scrollTo(max) }
-                } else {
-                    vertical.scrollTo(0)
-                }
-            }
-            vertical to horizontal
+            val initialized = remember(tab.command) { mutableStateOf(false) }
+            Triple(vertical, horizontal, initialized)
         }
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = selected) {
@@ -119,8 +121,8 @@ private fun CommandWindow(
                 }
             }
         }
-        val (verticalScroll, horizontalScroll) = scrollStates[selected]
-        CommandContent(tabs[selected], verticalScroll, horizontalScroll, noFormatting)
+        val (verticalScroll, horizontalScroll, initialized) = scrollStates[selected]
+        CommandContent(tabs[selected], verticalScroll, horizontalScroll, initialized, noFormatting)
     }
 }
 
@@ -155,12 +157,30 @@ private fun StatusIcon(status: CommandStatus) {
 @Composable
 private fun CommandContent(
     tab: CommandTabState,
-    verticalScroll: ScrollState,
+    verticalScroll: LazyListState,
     horizontalScroll: ScrollState,
+    initialized: MutableState<Boolean>,
     noFormatting: Boolean,
 ) {
     val command = tab.command
     var showInfo by remember(command) { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(tab.status, verticalScroll) {
+        if (tab.status !is CommandStatus.Running && !initialized.value) {
+            if (!command.isDisableAutoScroll) {
+                snapshotFlow { verticalScroll.layoutInfo.totalItemsCount }.first { it == tab.chunks.size }
+                val lastIndex = tab.chunks.lastIndex
+                verticalScroll.scrollToItem(lastIndex)
+                val lastSize =
+                    verticalScroll.layoutInfo.visibleItemsInfo
+                        .lastOrNull { it.index == lastIndex }
+                        ?.size ?: 0
+                verticalScroll.scrollToItem(lastIndex, lastSize)
+            }
+            initialized.value = true
+        }
+    }
     val textColor = if (noFormatting) Color.Unspecified else command.outputTextColor
     val background =
         if (noFormatting) {
@@ -176,19 +196,24 @@ private fun CommandContent(
             IconButton(onClick = { showInfo = true }) {
                 Icon(Icons.Default.Info, contentDescription = "Output information")
             }
+            TextButton(
+                onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(tab.text.text))) } },
+                enabled = tab.status !is CommandStatus.Running,
+            ) {
+                Text("Copy all")
+            }
         }
         Box(
             Modifier
                 .fillMaxSize()
                 .then(background)
-                .verticalScroll(verticalScroll)
                 .horizontalScroll(horizontalScroll)
                 .padding(8.dp),
         ) {
             SelectionContainer {
-                Column {
+                LazyColumn(state = verticalScroll) {
                     val uniformColor = tab.uniformTextColor
-                    tab.chunks.forEach { chunk ->
+                    itemsIndexed(tab.chunks) { _, chunk ->
                         if (uniformColor != null) {
                             Text(chunk.text, color = uniformColor, fontFamily = FontFamily.Monospace, softWrap = false)
                         } else {

@@ -23,6 +23,9 @@ import kotlin.time.Duration
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommandTabsTest {
+    private val chunkSplitter = OutputChunkSplitter()
+    private val formatter = OutputTextFormatter()
+
     @Test
     fun `when output contains blank lines should preserve text through selection boundaries`() {
         // GIVEN
@@ -30,12 +33,12 @@ class CommandTabsTest {
 
         // WHEN / THEN
         samples.forEach { original ->
-            val chunks = splitOutputChunks(AnnotatedString(original))
+            val chunks = chunkSplitter.split(AnnotatedString(original))
             assertEquals(original, chunks.joinToString("\n") { it.text })
         }
         assertEquals(
             listOf("first\n", "second\n", "third"),
-            splitOutputChunks(AnnotatedString("first\n\nsecond\n\nthird")).map { it.text },
+            chunkSplitter.split(AnnotatedString("first\n\nsecond\n\nthird")).map { it.text },
         )
     }
 
@@ -43,10 +46,10 @@ class CommandTabsTest {
     fun `when colors cross chunk boundaries should preserve clipped spans`() {
         // GIVEN
         val lines = listOf(Line("one", false), Line("", false), Line("err", true), Line("", true), Line("end", false))
-        val text = outputText(CommandStatus.Completed(output("example", 0, lines)), Color.Green, Color.Red, false)
+        val text = formatter.format(CommandStatus.Completed(output("example", 0, lines)), Color.Green, Color.Red, false).text
 
         // WHEN
-        val chunks = splitOutputChunks(text)
+        val chunks = chunkSplitter.split(text)
 
         // THEN
         assertEquals(listOf("one\n", "err\n", "end\n"), chunks.map { it.text })
@@ -67,7 +70,61 @@ class CommandTabsTest {
         val text = AnnotatedString("one\ntwo\n")
 
         // WHEN
-        val chunks = splitOutputChunks(text)
+        val chunks = chunkSplitter.split(text)
+
+        // THEN
+        assertSame(text, chunks.single())
+    }
+
+    @Test
+    fun `when a section exceeds the limit should split at 5000 lines without losing text`() {
+        // GIVEN
+        val samples = listOf(4_999 to 1, 5_000 to 1, 5_001 to 2, 10_000 to 2, 10_001 to 3, 500_000 to 100)
+
+        // WHEN / THEN
+        samples.forEach { (lineCount, expectedChunks) ->
+            val original = "line\n".repeat(lineCount)
+            val chunks = chunkSplitter.split(AnnotatedString(original))
+            assertEquals(expectedChunks, chunks.size, "line count: $lineCount")
+            assertEquals(original, chunks.joinToString("\n") { it.text })
+            assertTrue(chunks.all { it.text.count { char -> char == '\n' } <= 5_000 })
+            assertEquals(List(lineCount) { "line" }, chunks.joinToString("\n") { it.text }.trimEnd('\n').split('\n'))
+        }
+    }
+
+    @Test
+    fun `when limit splits adjacent to a blank line should retain section boundary and colors`() {
+        // GIVEN
+        val lines =
+            List(5_001) { Line("out", false) } +
+                listOf(Line("", false)) +
+                List(5_001) { Line("error", true) }
+        val text = formatter.format(CommandStatus.Completed(output("example", 1, lines)), Color.Green, Color.Red, false).text
+
+        // WHEN
+        val chunks = chunkSplitter.split(text)
+
+        // THEN
+        assertEquals(4, chunks.size)
+        assertEquals(text.text, chunks.joinToString("\n") { it.text })
+        assertEquals(
+            listOf(Color.Green, Color.Green, Color.Red, Color.Red),
+            chunks.map {
+                it.spanStyles
+                    .single()
+                    .item.color
+            },
+        )
+        assertTrue(chunks.all { it.text.count { char -> char == '\n' } <= 5_000 })
+    }
+
+    @Test
+    fun `when chunk ends at limit without trailing newline should not add an empty chunk`() {
+        // GIVEN
+        val text = AnnotatedString("line\n".repeat(4_999) + "last")
+
+        // WHEN
+        val chunks = chunkSplitter.split(text)
 
         // THEN
         assertSame(text, chunks.single())
@@ -197,7 +254,7 @@ class CommandTabsTest {
             output("example", 0, listOf(Line("out", false), Line("err", true)))
 
         // WHEN
-        val text = outputText(CommandStatus.Completed(result), Color.Green, Color.Red, false)
+        val text = formatter.format(CommandStatus.Completed(result), Color.Green, Color.Red, false).text
 
         // THEN
         assertEquals("out\nerr\n", text.text)
@@ -215,7 +272,7 @@ class CommandTabsTest {
         val lines = List(10_000) { Line("out", false) } + listOf(Line("err", true), Line("err2", true), Line("out", false))
 
         // WHEN
-        val text = outputText(CommandStatus.Completed(output("example", 0, lines)), Color.Green, Color.Red, false)
+        val text = formatter.format(CommandStatus.Completed(output("example", 0, lines)), Color.Green, Color.Red, false).text
 
         // THEN
         assertEquals("out\n".repeat(10_000) + "err\nerr2\nout\n", text.text)
@@ -246,7 +303,7 @@ class CommandTabsTest {
 
             // THEN
             assertEquals(CommandStatus.Completed(result), tab.status)
-            assertEquals(outputText(tab.status, Color.Green, Color.Red, true).text, tab.text.text)
+            assertEquals(formatter.format(tab.status, Color.Green, Color.Red, true).text.text, tab.text.text)
             assertTrue(tab.text.spanStyles.isEmpty())
             assertEquals(Color.Unspecified, tab.uniformTextColor)
             assertEquals(8L, tab.outputCharacters)
@@ -289,7 +346,7 @@ class CommandTabsTest {
         val status = CommandStatus.Completed(output("example", 1, listOf(Line("error", true))))
 
         // WHEN
-        val text = outputText(status, Color.Green, Color.Red, false)
+        val text = formatter.format(status, Color.Green, Color.Red, false).text
 
         // THEN
         assertEquals(Color.Red, uniformTextColor(text, false))
@@ -302,7 +359,7 @@ class CommandTabsTest {
         val status = CommandStatus.Completed(output("example", 1, listOf(Line("error", true))))
 
         // WHEN
-        val text = outputText(status, Color.Green, Color.Red, true)
+        val text = formatter.format(status, Color.Green, Color.Red, true).text
 
         // THEN
         assertEquals(null, uniformTextColor(text, false))
@@ -315,7 +372,7 @@ class CommandTabsTest {
         val status = CommandStatus.Completed(output("example", 0, listOf(Line("out", false), Line("err", true))))
 
         // WHEN
-        val text = outputText(status, Color.Green, Color.Green, false)
+        val text = formatter.format(status, Color.Green, Color.Green, false).text
 
         // THEN
         assertEquals(Color.Green, uniformTextColor(text, false))
@@ -328,7 +385,7 @@ class CommandTabsTest {
         val status = CommandStatus.Failed("failed to start")
 
         // WHEN
-        val text = outputText(status, Color.Green, Color.Red, false, noFormatting = true)
+        val text = formatter.format(status, Color.Green, Color.Red, false, noFormatting = true).text
 
         // THEN
         assertEquals("failed to start", text.text)
