@@ -16,25 +16,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.AlertDialog
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
+import androidx.compose.material.IconButton
 import androidx.compose.material.LocalContentColor
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.ScrollableTabRow
 import androidx.compose.material.Tab
 import androidx.compose.material.Text
+import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -154,6 +160,7 @@ private fun CommandContent(
     noFormatting: Boolean,
 ) {
     val command = tab.command
+    var showInfo by remember(command) { mutableStateOf(false) }
     val textColor = if (noFormatting) Color.Unspecified else command.outputTextColor
     val background =
         if (noFormatting) {
@@ -162,8 +169,13 @@ private fun CommandContent(
             Modifier.background(command.backgroundColor?.toComposeColor() ?: Color(0xFF202124))
         }
     Column(Modifier.fillMaxSize()) {
-        SelectionContainer {
-            Text(command.command, modifier = Modifier.fillMaxWidth().padding(8.dp), fontFamily = FontFamily.Monospace)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SelectionContainer(Modifier.weight(1f)) {
+                Text(command.command, modifier = Modifier.fillMaxWidth().padding(8.dp), fontFamily = FontFamily.Monospace)
+            }
+            IconButton(onClick = { showInfo = true }) {
+                Icon(Icons.Default.Info, contentDescription = "Output information")
+            }
         }
         Box(
             Modifier
@@ -174,8 +186,43 @@ private fun CommandContent(
                 .padding(8.dp),
         ) {
             SelectionContainer {
-                Text(tab.text, color = textColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                Column {
+                    val uniformColor = tab.uniformTextColor
+                    tab.chunks.forEach { chunk ->
+                        if (uniformColor != null) {
+                            Text(chunk.text, color = uniformColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                        } else {
+                            Text(chunk, color = textColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                        }
+                    }
+                }
             }
         }
     }
+    if (showInfo) {
+        OutputInfoDialog(tab, noFormatting, onDismiss = { showInfo = false })
+    }
+}
+
+@Composable
+private fun OutputInfoDialog(
+    tab: CommandTabState,
+    noFormatting: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val lineCount = (tab.status as? CommandStatus.Completed)?.output?.lines?.size
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Output information: ${tab.command.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Render mode: ${renderMode(tab, noFormatting)?.description ?: "Not available"}")
+                Text("Lines: ${lineCount ?: "Not available"}")
+                Text("Characters: ${tab.outputCharacters ?: "Not available"}")
+                Text("Chunks: ${if (tab.status is CommandStatus.Running) "Not available" else tab.chunks.size}")
+                Text("Character count includes displayed line breaks, excludes verbose details, and uses UTF-16 code units.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }

@@ -35,6 +35,11 @@ Please report issues at https://github.com/alt236/tabclirun/issues
 
 Pass `--no-formatting` to display output without configured text or background
 colors. The command text and output remain monospaced.
+Use the information button next to a command to see its render mode and output
+size. Character counts include displayed line breaks, exclude verbose details,
+and are measured in UTF-16 code units.
+Output is rendered in sections separated by blank lines. Sections remain
+selectable together; output without blank lines remains a single section.
 
 ## Sample settings file
 

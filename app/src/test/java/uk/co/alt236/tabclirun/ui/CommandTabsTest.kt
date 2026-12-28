@@ -1,6 +1,7 @@
 package uk.co.alt236.tabclirun.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import dev.alt236.tabclirun.libs.config.Command
 import dev.alt236.tabclirun.libs.exec.result.CommandOutput
 import dev.alt236.tabclirun.libs.exec.result.Line
@@ -22,6 +23,80 @@ import kotlin.time.Duration
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommandTabsTest {
+    @Test
+    fun `when output contains blank lines should preserve text through selection boundaries`() {
+        // GIVEN
+        val samples = listOf("", "single", "first\n\nsecond\n", "\n\nstart", "a\n\n\n\nb", "end\n\n")
+
+        // WHEN / THEN
+        samples.forEach { original ->
+            val chunks = splitOutputChunks(AnnotatedString(original))
+            assertEquals(original, chunks.joinToString("\n") { it.text })
+        }
+        assertEquals(
+            listOf("first\n", "second\n", "third"),
+            splitOutputChunks(AnnotatedString("first\n\nsecond\n\nthird")).map { it.text },
+        )
+    }
+
+    @Test
+    fun `when colors cross chunk boundaries should preserve clipped spans`() {
+        // GIVEN
+        val lines = listOf(Line("one", false), Line("", false), Line("err", true), Line("", true), Line("end", false))
+        val text = outputText(CommandStatus.Completed(output("example", 0, lines)), Color.Green, Color.Red, false)
+
+        // WHEN
+        val chunks = splitOutputChunks(text)
+
+        // THEN
+        assertEquals(listOf("one\n", "err\n", "end\n"), chunks.map { it.text })
+        assertEquals(
+            listOf(Color.Green, Color.Red, Color.Green),
+            chunks.map {
+                it.spanStyles
+                    .single()
+                    .item.color
+            },
+        )
+        assertTrue(chunks.all { it.spanStyles.single().start == 0 && it.spanStyles.single().end == it.length })
+    }
+
+    @Test
+    fun `when output has no internal blank line should reuse the original text`() {
+        // GIVEN
+        val text = AnnotatedString("one\ntwo\n")
+
+        // WHEN
+        val chunks = splitOutputChunks(text)
+
+        // THEN
+        assertSame(text, chunks.single())
+    }
+
+    @Test
+    fun `when output completes should cache chunks and preserve formatting disabled`() =
+        runTest {
+            // GIVEN
+            val lines = listOf(Line("one", false), Line("", false), Line("two", true))
+            val tabs =
+                CommandTabs(
+                    listOf(command("example", "example")),
+                    this,
+                    StandardTestDispatcher(testScheduler),
+                    noFormatting = true,
+                ) { output(it, 0, lines) }
+
+            // WHEN
+            tabs.start()
+            advanceUntilIdle()
+            val tab = tabs.tabs.value.single()
+
+            // THEN
+            assertEquals(listOf("one\n", "two\n"), tab.chunks.map { it.text })
+            assertEquals(tab.text.text, tab.chunks.joinToString("\n") { it.text })
+            assertTrue(tab.chunks.all { it.spanStyles.isEmpty() })
+        }
+
     @Test
     fun `when a command completes should show its output line count in the tab title`() {
         // GIVEN
@@ -86,6 +161,7 @@ class CommandTabsTest {
 
             // THEN
             assertEquals(CommandStatus.Failed("failed to start"), tabs.tabs.value[0].status)
+            assertEquals(null, tabs.tabs.value[0].outputCharacters)
             assertEquals(
                 "failed to start",
                 tabs.tabs.value[0]
@@ -98,6 +174,7 @@ class CommandTabsTest {
                     .single()
                     .item.color,
             )
+            assertEquals(Color(0xFFE94F64), tabs.tabs.value[0].uniformTextColor)
             assertInstanceOf(CommandStatus.Completed::class.java, tabs.tabs.value[1].status)
         }
 
@@ -171,7 +248,79 @@ class CommandTabsTest {
             assertEquals(CommandStatus.Completed(result), tab.status)
             assertEquals(outputText(tab.status, Color.Green, Color.Red, true).text, tab.text.text)
             assertTrue(tab.text.spanStyles.isEmpty())
+            assertEquals(Color.Unspecified, tab.uniformTextColor)
+            assertEquals(8L, tab.outputCharacters)
+            assertEquals(RenderMode.PlainUnformatted, renderMode(tab, true))
         }
+
+    @Test
+    fun `when output uses one color should select plain text rendering`() =
+        runTest {
+            // GIVEN
+            val configured =
+                Command
+                    .Builder()
+                    .withName("example")
+                    .withCommand("example")
+                    .withTextColor(java.awt.Color.GREEN)
+                    .withErrorColor(java.awt.Color.RED)
+                    .build()
+            val tabs =
+                CommandTabs(listOf(configured), this, StandardTestDispatcher(testScheduler), verbose = true) {
+                    output(it, 0, List(500_000) { Line("out", false) })
+                }
+
+            // WHEN
+            tabs.start()
+            advanceUntilIdle()
+            val tab = tabs.tabs.value.single()
+
+            // THEN
+            assertEquals(Color.Green, tab.uniformTextColor)
+            assertEquals(RenderMode.PlainSingleColor, renderMode(tab, false))
+            assertEquals(2_000_000L, tab.outputCharacters)
+            assertTrue(tab.text.text.startsWith("out\n".repeat(10)))
+            assertTrue(tab.text.text.contains("Lines  : 500000\n"))
+        }
+
+    @Test
+    fun `when error output has no verbose details should use error color for plain text`() {
+        // GIVEN
+        val status = CommandStatus.Completed(output("example", 1, listOf(Line("error", true))))
+
+        // WHEN
+        val text = outputText(status, Color.Green, Color.Red, false)
+
+        // THEN
+        assertEquals(Color.Red, uniformTextColor(text, false))
+        assertEquals("error\n", text.text)
+    }
+
+    @Test
+    fun `when verbose details differ from error output color should retain spans`() {
+        // GIVEN
+        val status = CommandStatus.Completed(output("example", 1, listOf(Line("error", true))))
+
+        // WHEN
+        val text = outputText(status, Color.Green, Color.Red, true)
+
+        // THEN
+        assertEquals(null, uniformTextColor(text, false))
+        assertEquals(listOf(Color.Red, Color.Green), text.spanStyles.map { it.item.color })
+    }
+
+    @Test
+    fun `when both streams have the same configured color should select plain text rendering`() {
+        // GIVEN
+        val status = CommandStatus.Completed(output("example", 0, listOf(Line("out", false), Line("err", true))))
+
+        // WHEN
+        val text = outputText(status, Color.Green, Color.Green, false)
+
+        // THEN
+        assertEquals(Color.Green, uniformTextColor(text, false))
+        assertEquals("out\nerr\n", text.text)
+    }
 
     @Test
     fun `when formatting is disabled should display errors without spans`() {
@@ -185,6 +334,46 @@ class CommandTabsTest {
         assertEquals("failed to start", text.text)
         assertTrue(text.spanStyles.isEmpty())
     }
+
+    @Test
+    fun `when output has unicode and empty lines should count displayed UTF-16 units without verbose details`() =
+        runTest {
+            // GIVEN
+            val lines = listOf(Line("a\uD83D\uDE00", false), Line("", true), Line("z", true))
+            val tabs =
+                CommandTabs(listOf(command("example", "example")), this, StandardTestDispatcher(testScheduler), verbose = true) {
+                    output(it, 1, lines)
+                }
+
+            // WHEN
+            tabs.start()
+            advanceUntilIdle()
+            val tab = tabs.tabs.value.single()
+
+            // THEN
+            assertEquals(7L, tab.outputCharacters)
+            assertEquals(3, (tab.status as CommandStatus.Completed).output.lines.size)
+            assertEquals(RenderMode.Styled, renderMode(tab, false))
+        }
+
+    @Test
+    fun `when output is empty or unavailable should report the correct statistics`() =
+        runTest {
+            // GIVEN
+            val tabs = CommandTabs(listOf(command("empty", "empty")), this, StandardTestDispatcher(testScheduler)) { output(it, 0) }
+
+            // WHEN
+            val running = tabs.tabs.value.single()
+            tabs.start()
+            advanceUntilIdle()
+            val completed = tabs.tabs.value.single()
+
+            // THEN
+            assertEquals(null, running.outputCharacters)
+            assertEquals(null, renderMode(running, false))
+            assertEquals(0L, completed.outputCharacters)
+            assertEquals(RenderMode.Styled, renderMode(completed, false))
+        }
 
     @Test
     fun `when a command completes should format and cache output on the injected dispatcher`() =
@@ -242,6 +431,12 @@ class CommandTabsTest {
             assertTrue(cached.text.startsWith("out\nerr\n---------------\n"))
             assertTrue(cached.text.contains("Lines  : 2\nExit   : 0\n"))
             assertEquals(listOf(Color.Green, Color.Red, Color.Green), cached.spanStyles.map { it.item.color })
+            assertEquals(
+                null,
+                tabs.tabs.value
+                    .single()
+                    .uniformTextColor,
+            )
             assertSame(
                 cached,
                 tabs.tabs.value
