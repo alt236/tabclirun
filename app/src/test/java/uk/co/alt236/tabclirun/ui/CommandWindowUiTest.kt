@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,8 +19,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
 import dev.alt236.tabclirun.libs.config.Command
 import dev.alt236.tabclirun.libs.exec.result.CommandOutput
 import dev.alt236.tabclirun.libs.exec.result.Line
@@ -31,6 +35,32 @@ import kotlin.time.Duration
 
 @OptIn(ExperimentalTestApi::class)
 class CommandWindowUiTest {
+    @Test
+    fun `when searching output should navigate to offscreen matches and wrap`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val tab = completedTab("First", disableAutoScroll = true)
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} } }
+
+            // WHEN
+            onNodeWithText("Search output").performTextInput("section 99")
+
+            // THEN
+            onNodeWithText("First section 99").assertIsDisplayed()
+            onNodeWithText("Next").performClick()
+            onNodeWithText("First section 99").assertIsDisplayed()
+            onNodeWithContentDescription("Increase output text size").performClick()
+            val node = onNodeWithText("First section 99").fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            runOnIdle { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) }
+            assertEquals(
+                18.sp,
+                layouts
+                    .single()
+                    .layoutInput.style.fontSize,
+            )
+        }
+
     @Test
     fun `when saving should request complete output including unloaded sections`() =
         runDesktopComposeUiTest {

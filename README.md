@@ -42,6 +42,8 @@ Output is rendered in virtualized sections separated by blank lines; sections
 longer than 5,000 lines are split further. Selection is limited to loaded
 sections; use **Copy all** to copy the complete displayed output, including
 verbose details or an error message.
+Search scans the complete output, including unloaded sections. Use Previous and
+Next to navigate case-insensitive matches; navigation wraps at either end.
 Use **Save** to write the complete displayed output to a UTF-8 text file.
 Use the minus and plus buttons to change the output text size for all tabs
 during the current session.

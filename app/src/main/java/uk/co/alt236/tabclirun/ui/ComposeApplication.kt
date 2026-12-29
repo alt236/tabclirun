@@ -25,6 +25,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LocalContentColor
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.ScrollableTabRow
 import androidx.compose.material.Tab
 import androidx.compose.material.Text
@@ -52,6 +53,9 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -248,6 +252,32 @@ private fun CommandContent(
     var showInfo by remember(command) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    var query by remember(command) { mutableStateOf("") }
+    var request by remember(command, tab.text, query) { mutableStateOf(0 to true) }
+    var match by remember(command, tab.text, query) { mutableStateOf<OutputMatch?>(null) }
+    var searchFinished by remember(command, tab.text, query) { mutableStateOf(false) }
+    var matchLayout by remember(command, tab.text, query, match) { mutableStateOf<TextLayoutResult?>(null) }
+    LaunchedEffect(command, tab.text, query, request) {
+        searchFinished = false
+        match =
+            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                OutputSearch().find(tab.text.text, tab.chunks, query, request.first, request.second)
+            }
+        searchFinished = true
+    }
+    LaunchedEffect(match, verticalScroll) {
+        match?.let { verticalScroll.scrollToItem(it.chunkIndex) }
+    }
+    LaunchedEffect(match, matchLayout) {
+        val current = match
+        val layout = matchLayout
+        if (current != null && layout != null && layout.layoutInput.text.isNotEmpty()) {
+            val offset = current.chunkOffset.coerceIn(0, layout.layoutInput.text.length - 1)
+            val position = layout.getBoundingBox(offset)
+            verticalScroll.scrollToItem(current.chunkIndex, position.top.toInt())
+            horizontalScroll.scrollTo(position.left.toInt())
+        }
+    }
     LaunchedEffect(tab.status, verticalScroll) {
         if (tab.status !is CommandStatus.Running && !initialized.value) {
             if (!command.isDisableAutoScroll) {
@@ -306,6 +336,24 @@ private fun CommandContent(
                 Text("Copy all")
             }
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search output") },
+                singleLine = true,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            if (query.isNotEmpty() && searchFinished && match == null) Text("No matches")
+            TextButton(
+                onClick = { match?.let { request = it.offset - 1 to false } },
+                enabled = match != null,
+            ) { Text("Previous") }
+            TextButton(
+                onClick = { match?.let { request = it.offset + 1 to true } },
+                enabled = match != null,
+            ) { Text("Next") }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -316,8 +364,29 @@ private fun CommandContent(
             SelectionContainer {
                 LazyColumn(state = verticalScroll, modifier = Modifier.testTag("output-list")) {
                     val uniformColor = tab.uniformTextColor
-                    itemsIndexed(tab.chunks) { _, chunk ->
-                        if (uniformColor != null) {
+                    itemsIndexed(tab.chunks) { index, chunk ->
+                        val current = match?.takeIf { it.chunkIndex == index }
+                        if (current != null) {
+                            val highlighted =
+                                buildAnnotatedString {
+                                    append(chunk)
+                                    if (current.length > 0) {
+                                        addStyle(
+                                            SpanStyle(color = Color.Black, background = Color.Yellow),
+                                            current.chunkOffset,
+                                            current.chunkOffset + current.length,
+                                        )
+                                    }
+                                }
+                            Text(
+                                highlighted,
+                                color = uniformColor ?: textColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                                onTextLayout = { matchLayout = it },
+                            )
+                        } else if (uniformColor != null) {
                             Text(
                                 chunk.text,
                                 color = uniformColor,
