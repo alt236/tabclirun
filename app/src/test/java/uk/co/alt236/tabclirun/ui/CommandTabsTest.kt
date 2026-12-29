@@ -5,6 +5,7 @@ import androidx.compose.ui.text.AnnotatedString
 import dev.alt236.tabclirun.libs.config.Command
 import dev.alt236.tabclirun.libs.exec.result.CommandOutput
 import dev.alt236.tabclirun.libs.exec.result.Line
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -25,6 +26,71 @@ import kotlin.time.Duration
 class CommandTabsTest {
     private val chunkSplitter = OutputChunkSplitter()
     private val formatter = OutputTextFormatter()
+
+    @Test
+    fun `when command is cancelled and rerun should preserve output then start a fresh execution`() =
+        runTest {
+            // GIVEN
+            val completion = CompletableDeferred<CommandOutput>()
+            var executions = 0
+            val tabs =
+                CommandTabs(listOf(command("Example", "example")), this, StandardTestDispatcher(testScheduler)) { _, _ ->
+                    executions++
+                    if (executions == 1) completion.await() else output("example", 0, listOf(Line("new", false)))
+                }
+            tabs.start()
+            runCurrent()
+
+            // WHEN
+            tabs.cancel(0)
+            assertEquals(
+                CommandStatus.Stopping,
+                tabs.tabs.value
+                    .single()
+                    .status,
+            )
+            runCurrent()
+            val partial = output("example", 1, listOf(Line("partial", false)))
+            completion.complete(partial)
+            runCurrent()
+
+            // THEN
+            assertEquals(
+                CommandStatus.Cancelled(partial),
+                tabs.tabs.value
+                    .single()
+                    .status,
+            )
+            assertEquals(
+                "partial\n",
+                tabs.tabs.value
+                    .single()
+                    .text.text,
+            )
+            tabs.rerun(0)
+            assertEquals(
+                CommandStatus.Running,
+                tabs.tabs.value
+                    .single()
+                    .status,
+            )
+            assertEquals(
+                "",
+                tabs.tabs.value
+                    .single()
+                    .text.text,
+            )
+            advanceUntilIdle()
+            assertEquals(
+                "new\n",
+                tabs.tabs.value
+                    .single()
+                    .text.text,
+            )
+            assertEquals(2, executions)
+            tabs.close()
+            runCurrent()
+        }
 
     @Test
     fun `when output contains blank lines should preserve text through selection boundaries`() {
@@ -156,7 +222,7 @@ class CommandTabsTest {
                     this,
                     StandardTestDispatcher(testScheduler),
                     noFormatting = true,
-                ) { output(it, 0, lines) }
+                ) { command, _ -> output(command, 0, lines) }
 
             // WHEN
             tabs.start()
@@ -201,8 +267,8 @@ class CommandTabsTest {
             val secondOutput = output("two", 7)
             val dispatcher = StandardTestDispatcher(testScheduler)
             val tabs =
-                CommandTabs(listOf(first, second), this, dispatcher) {
-                    if (it == "one") firstOutput else secondOutput
+                CommandTabs(listOf(first, second), this, dispatcher) { command, _ ->
+                    if (command == "one") firstOutput else secondOutput
                 }
 
             // WHEN
@@ -222,9 +288,9 @@ class CommandTabsTest {
             // GIVEN
             val dispatcher = StandardTestDispatcher(testScheduler)
             val tabs =
-                CommandTabs(listOf(command("bad", "bad"), command("good", "good")), this, dispatcher) {
-                    if (it == "bad") error("failed to start")
-                    output(it, 0)
+                CommandTabs(listOf(command("bad", "bad"), command("good", "good")), this, dispatcher) { command, _ ->
+                    if (command == "bad") error("failed to start")
+                    output(command, 0)
                 }
 
             // WHEN
@@ -254,7 +320,7 @@ class CommandTabsTest {
     fun `when started twice should reject a second run`() =
         runTest {
             // GIVEN
-            val tabs = CommandTabs(emptyList(), this, StandardTestDispatcher(testScheduler)) { output(it, 0) }
+            val tabs = CommandTabs(emptyList(), this, StandardTestDispatcher(testScheduler)) { command, _ -> output(command, 0) }
             tabs.start()
 
             // WHEN / THEN
@@ -309,7 +375,7 @@ class CommandTabsTest {
                     StandardTestDispatcher(testScheduler),
                     verbose = true,
                     noFormatting = true,
-                ) { result }
+                ) { _, _ -> result }
 
             // WHEN
             tabs.start()
@@ -338,8 +404,8 @@ class CommandTabsTest {
                     .withErrorColor(java.awt.Color.RED)
                     .build()
             val tabs =
-                CommandTabs(listOf(configured), this, StandardTestDispatcher(testScheduler), verbose = true) {
-                    output(it, 0, List(500_000) { Line("out", false) })
+                CommandTabs(listOf(configured), this, StandardTestDispatcher(testScheduler), verbose = true) { command, _ ->
+                    output(command, 0, List(500_000) { Line("out", false) })
                 }
 
             // WHEN
@@ -413,8 +479,13 @@ class CommandTabsTest {
             // GIVEN
             val lines = listOf(Line("a\uD83D\uDE00", false), Line("", true), Line("z", true))
             val tabs =
-                CommandTabs(listOf(command("example", "example")), this, StandardTestDispatcher(testScheduler), verbose = true) {
-                    output(it, 1, lines)
+                CommandTabs(
+                    listOf(command("example", "example")),
+                    this,
+                    StandardTestDispatcher(testScheduler),
+                    verbose = true,
+                ) { command, _ ->
+                    output(command, 1, lines)
                 }
 
             // WHEN
@@ -432,7 +503,10 @@ class CommandTabsTest {
     fun `when output is empty or unavailable should report the correct statistics`() =
         runTest {
             // GIVEN
-            val tabs = CommandTabs(listOf(command("empty", "empty")), this, StandardTestDispatcher(testScheduler)) { output(it, 0) }
+            val tabs =
+                CommandTabs(listOf(command("empty", "empty")), this, StandardTestDispatcher(testScheduler)) { command, _ ->
+                    output(command, 0)
+                }
 
             // WHEN
             val running = tabs.tabs.value.single()
@@ -488,7 +562,7 @@ class CommandTabsTest {
                     .withTextColor(java.awt.Color.GREEN)
                     .withErrorColor(java.awt.Color.RED)
                     .build()
-            val tabs = CommandTabs(listOf(command), this, dispatcher, verbose = true) { output(it, 0, lines) }
+            val tabs = CommandTabs(listOf(command), this, dispatcher, verbose = true) { command, _ -> output(command, 0, lines) }
 
             // WHEN
             tabs.start()

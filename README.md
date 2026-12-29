@@ -42,6 +42,10 @@ Output is rendered in virtualized sections separated by blank lines; sections
 longer than 5,000 lines are split further. Selection is limited to loaded
 sections; use **Copy all** to copy the complete displayed output, including
 verbose details or an error message.
+Use **Cancel** to stop a running command and **Rerun** to execute a finished
+command again. Cancellation forcibly terminates the command and attempts to
+terminate its current child processes; processes that detach or spawn
+concurrently may survive. Any output collected before cancellation is retained.
 Search scans the complete output, including unloaded sections. Use Previous and
 Next to navigate case-insensitive matches; navigation wraps at either end.
 Use **Save** to write the complete displayed output to a UTF-8 text file.

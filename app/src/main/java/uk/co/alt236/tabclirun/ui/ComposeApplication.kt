@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -109,11 +110,14 @@ object ComposeApplication {
                 val controller =
                     remember(commands, verbose, noFormatting) {
                         val executor = CommandExecutor(verbose)
-                        CommandTabs(commands, scope, Dispatchers.IO, verbose, noFormatting, executor::executeCommand)
+                        CommandTabs(commands, scope, Dispatchers.IO, verbose, noFormatting, Dispatchers.Default) { command, cancellation ->
+                            executor.executeCommand(command, cancellation)
+                        }
                     }
                 val tabs by controller.tabs.collectAsState()
                 LaunchedEffect(controller) { controller.start() }
-                CommandWindow(tabs, noFormatting) { text ->
+                DisposableEffect(controller) { onDispose { controller.close() } }
+                CommandWindow(tabs, noFormatting, controller::cancel, controller::rerun) { text ->
                     try {
                         val dialog = FileDialog(window, "Save output", FileDialog.SAVE)
                         try {
@@ -166,6 +170,8 @@ object ComposeApplication {
 internal fun CommandWindow(
     tabs: List<CommandTabState>,
     noFormatting: Boolean,
+    onCancel: (Int) -> Unit,
+    onRerun: (Int) -> Unit,
     onSaveOutput: (String) -> Unit,
 ) {
     var selected by remember { mutableIntStateOf(0) }
@@ -202,7 +208,9 @@ internal fun CommandWindow(
             horizontalScroll,
             initialized,
             noFormatting,
-            outputTextSize,
+            onCancel = { onCancel(selected) },
+            onRerun = { onRerun(selected) },
+            outputTextSize = outputTextSize,
             onTextSizeChange = { outputTextSize = it },
             onSaveOutput = onSaveOutput,
         )
@@ -212,13 +220,14 @@ internal fun CommandWindow(
 internal fun tabTitle(tab: CommandTabState): String =
     when (val status = tab.status) {
         is CommandStatus.Completed -> "${tab.command.name} (${status.output.lines.size})"
+        is CommandStatus.Cancelled -> "${tab.command.name} (${status.output.lines.size})"
         else -> tab.command.name
     }
 
 @Composable
 private fun StatusIcon(status: CommandStatus) {
     when (status) {
-        CommandStatus.Running ->
+        CommandStatus.Running, CommandStatus.Stopping ->
             CircularProgressIndicator(
                 modifier = Modifier.size(18.dp).semantics { contentDescription = "Running" },
                 color = LocalContentColor.current,
@@ -234,6 +243,8 @@ private fun StatusIcon(status: CommandStatus) {
         }
         is CommandStatus.Failed ->
             Icon(Icons.Default.Close, contentDescription = "Failed", modifier = Modifier.size(18.dp))
+        is CommandStatus.Cancelled ->
+            Icon(Icons.Default.Close, contentDescription = "Cancelled", modifier = Modifier.size(18.dp))
     }
 }
 
@@ -244,11 +255,14 @@ private fun CommandContent(
     horizontalScroll: ScrollState,
     initialized: MutableState<Boolean>,
     noFormatting: Boolean,
+    onCancel: () -> Unit,
+    onRerun: () -> Unit,
     outputTextSize: Int,
     onTextSizeChange: (Int) -> Unit,
     onSaveOutput: (String) -> Unit,
 ) {
     val command = tab.command
+    val isBusy = tab.status is CommandStatus.Running || tab.status is CommandStatus.Stopping
     var showInfo by remember(command) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -278,8 +292,14 @@ private fun CommandContent(
             horizontalScroll.scrollTo(position.left.toInt())
         }
     }
-    LaunchedEffect(tab.status, verticalScroll) {
-        if (tab.status !is CommandStatus.Running && !initialized.value) {
+    LaunchedEffect(tab.status, verticalScroll, query, searchFinished, match) {
+        if (tab.status is CommandStatus.Running) {
+            initialized.value = false
+        } else if (tab.status !is CommandStatus.Stopping && !initialized.value && (query.isEmpty() || searchFinished)) {
+            if (match != null) {
+                initialized.value = true
+                return@LaunchedEffect
+            }
             if (!command.isDisableAutoScroll) {
                 snapshotFlow { verticalScroll.layoutInfo.totalItemsCount }.first { it == tab.chunks.size }
                 val lastIndex = tab.chunks.lastIndex
@@ -289,6 +309,9 @@ private fun CommandContent(
                         .lastOrNull { it.index == lastIndex }
                         ?.size ?: 0
                 verticalScroll.scrollToItem(lastIndex, lastSize)
+            } else {
+                verticalScroll.scrollToItem(0)
+                horizontalScroll.scrollTo(0)
             }
             initialized.value = true
         }
@@ -308,6 +331,11 @@ private fun CommandContent(
             IconButton(onClick = { showInfo = true }) {
                 Icon(Icons.Default.Info, contentDescription = "Output information")
             }
+            when (tab.status) {
+                CommandStatus.Running -> TextButton(onClick = onCancel) { Text("Cancel") }
+                CommandStatus.Stopping -> TextButton(onClick = {}, enabled = false) { Text("Stopping") }
+                else -> TextButton(onClick = onRerun) { Text("Rerun") }
+            }
             TextButton(
                 onClick = { onTextSizeChange(outputTextSize - 2) },
                 enabled = outputTextSize > 8,
@@ -325,13 +353,13 @@ private fun CommandContent(
             }
             TextButton(
                 onClick = { onSaveOutput(tab.text.text) },
-                enabled = tab.status !is CommandStatus.Running,
+                enabled = !isBusy,
             ) {
                 Text("Save")
             }
             TextButton(
                 onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(tab.text.text))) } },
-                enabled = tab.status !is CommandStatus.Running,
+                enabled = !isBusy,
             ) {
                 Text("Copy all")
             }
@@ -342,16 +370,17 @@ private fun CommandContent(
                 onValueChange = { query = it },
                 label = { Text("Search output") },
                 singleLine = true,
+                enabled = !isBusy,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            if (query.isNotEmpty() && searchFinished && match == null) Text("No matches")
+            if (!isBusy && query.isNotEmpty() && searchFinished && match == null) Text("No matches")
             TextButton(
                 onClick = { match?.let { request = it.offset - 1 to false } },
-                enabled = match != null,
+                enabled = !isBusy && match != null,
             ) { Text("Previous") }
             TextButton(
                 onClick = { match?.let { request = it.offset + 1 to true } },
-                enabled = match != null,
+                enabled = !isBusy && match != null,
             ) { Text("Next") }
         }
         Box(
@@ -411,6 +440,15 @@ private fun CommandContent(
     if (showInfo) {
         OutputInfoDialog(tab, noFormatting, onDismiss = { showInfo = false })
     }
+    var showControlError by remember(tab.controlError) { mutableStateOf(tab.controlError != null) }
+    if (showControlError && tab.controlError != null) {
+        AlertDialog(
+            onDismissRequest = { showControlError = false },
+            title = { Text("Could not stop command") },
+            text = { Text(tab.controlError) },
+            confirmButton = { TextButton(onClick = { showControlError = false }) { Text("Close") } },
+        )
+    }
 }
 
 @Composable
@@ -419,7 +457,12 @@ private fun OutputInfoDialog(
     noFormatting: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val lineCount = (tab.status as? CommandStatus.Completed)?.output?.lines?.size
+    val lineCount =
+        when (val status = tab.status) {
+            is CommandStatus.Completed -> status.output.lines.size
+            is CommandStatus.Cancelled -> status.output.lines.size
+            else -> null
+        }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Output information: ${tab.command.name}") },
@@ -428,7 +471,15 @@ private fun OutputInfoDialog(
                 Text("Render mode: ${renderMode(tab, noFormatting)?.description ?: "Not available"}")
                 Text("Lines: ${lineCount ?: "Not available"}")
                 Text("Characters: ${tab.outputCharacters ?: "Not available"}")
-                Text("Chunks: ${if (tab.status is CommandStatus.Running) "Not available" else tab.chunks.size}")
+                Text(
+                    "Chunks: ${
+                        if (tab.status is CommandStatus.Running || tab.status is CommandStatus.Stopping) {
+                            "Not available"
+                        } else {
+                            tab.chunks.size
+                        }
+                    }",
+                )
                 Text("Character count includes displayed line breaks, excludes verbose details, and uses UTF-16 code units.")
             }
         },

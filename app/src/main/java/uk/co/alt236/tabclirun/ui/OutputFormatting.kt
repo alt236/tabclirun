@@ -48,15 +48,20 @@ internal class OutputTextFormatter {
         val text =
             buildAnnotatedString {
                 when (status) {
-                    CommandStatus.Running -> Unit
+                    CommandStatus.Running, CommandStatus.Stopping -> Unit
                     is CommandStatus.Failed -> {
                         if (!noFormatting) pushStyle(SpanStyle(color = errorColor))
                         append(status.message)
                         if (!noFormatting) pop()
                     }
-                    is CommandStatus.Completed -> {
+                    is CommandStatus.Completed, is CommandStatus.Cancelled -> {
+                        val result =
+                            when (status) {
+                                is CommandStatus.Completed -> status.output
+                                is CommandStatus.Cancelled -> status.output
+                            }
                         var currentColor: Color? = null
-                        status.output.lines.forEach { line ->
+                        result.lines.forEach { line ->
                             val color = if (line.isError) errorColor else textColor
                             if (!noFormatting && color != currentColor) {
                                 if (currentColor != null) pop()
@@ -71,10 +76,10 @@ internal class OutputTextFormatter {
                         if (verbose) {
                             if (!noFormatting) pushStyle(SpanStyle(color = textColor))
                             append("---------------\n")
-                            append("Command: '${status.output.command}'\n")
-                            append("Lines  : ${status.output.lines.size}\n")
-                            append("Exit   : ${status.output.exitCode}\n")
-                            append("TIME-EXEC: ${status.output.executionDuration}\n")
+                            append("Command: '${result.command}'\n")
+                            append("Lines  : ${result.lines.size}\n")
+                            append("Exit   : ${result.exitCode}\n")
+                            append("TIME-EXEC: ${result.executionDuration}\n")
                             if (!noFormatting) pop()
                         }
                     }

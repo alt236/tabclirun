@@ -3,14 +3,63 @@ package dev.alt236.tabclirun.libs.exec
 import dev.alt236.tabclirun.libs.exec.result.CommandOutput
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.nio.file.StandardWatchEventKinds
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class CommandExecutorTest {
     @TempDir
     lateinit var tempDir: File
+
+    @Test
+    fun `when cancelled before starting should not launch the command`() {
+        // GIVEN
+        val marker = File(tempDir, "started")
+        val cancellation = CommandCancellation()
+        cancellation.cancel()
+
+        // WHEN
+        val output = CommandExecutor(verbose = false).executeCommand(fixtureCommand("await \"${marker.absolutePath}\""), cancellation)
+
+        // THEN
+        assertFalse(output.isSuccess)
+        assertTrue(output.lines.isEmpty())
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `when cancelled should terminate the running command`() {
+        // GIVEN
+        val marker = File(tempDir, "started")
+        val cancellation = CommandCancellation()
+        val threads = Executors.newSingleThreadExecutor()
+        val watcher = tempDir.toPath().fileSystem.newWatchService()
+        tempDir.toPath().register(watcher, StandardWatchEventKinds.ENTRY_CREATE)
+        val result =
+            threads.submit<CommandOutput> {
+                CommandExecutor(verbose = false).executeCommand(fixtureCommand("await \"${marker.absolutePath}\""), cancellation)
+            }
+
+        try {
+            // WHEN
+            if (!marker.exists()) assertNotNull(watcher.poll(10, TimeUnit.SECONDS), "command did not start")
+            cancellation.cancel()
+            val output = result.get(10, TimeUnit.SECONDS)
+
+            // THEN
+            assertTrue(cancellation.isCancelled)
+            assertFalse(output.isSuccess)
+        } finally {
+            cancellation.cancel()
+            watcher.close()
+            threads.shutdownNow()
+        }
+    }
 
     @Test
     fun `when a command writes standard output and succeeds should preserve output and exit status`() {

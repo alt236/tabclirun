@@ -2,6 +2,7 @@ package uk.co.alt236.tabclirun.ui
 
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -36,11 +37,73 @@ import kotlin.time.Duration
 @OptIn(ExperimentalTestApi::class)
 class CommandWindowUiTest {
     @Test
+    fun `when rerunning with an active search should navigate to the new matching output`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val completed = completedTab("First", disableAutoScroll = false)
+            val tab = mutableStateOf(completed)
+            setContent { MaterialTheme { CommandWindow(listOf(tab.value), false, {}, {}) {} } }
+            onNodeWithText("Search output").performTextInput("section 10")
+            onNodeWithText("First section 10").assertIsDisplayed()
+
+            // WHEN
+            runOnIdle { tab.value = CommandTabState(completed.command) }
+            runOnIdle { tab.value = completed }
+
+            // THEN
+            onNodeWithText("First section 10").assertIsDisplayed()
+        }
+
+    @Test
+    fun `when a command is stopping should disable saving incomplete output`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val completed = completedTab("First", disableAutoScroll = true)
+            val tab = completed.copy(status = CommandStatus.Stopping)
+            setContent { MaterialTheme { CommandWindow(listOf(tab), false, {}, {}) {} } }
+
+            // WHEN / THEN
+            onNodeWithText("Save").assertIsNotEnabled()
+            onNodeWithText("Copy all").assertIsNotEnabled()
+            onNodeWithText("Search output").assertIsNotEnabled()
+        }
+
+    @Test
+    fun `when using command controls should invoke the selected tab actions`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val completed = completedTab("First", disableAutoScroll = true)
+            val tab = mutableStateOf(CommandTabState(completed.command))
+            var cancelled = -1
+            var rerun = -1
+            setContent {
+                MaterialTheme {
+                    CommandWindow(
+                        listOf(tab.value),
+                        noFormatting = false,
+                        onCancel = { cancelled = it },
+                        onRerun = { rerun = it },
+                        onSaveOutput = {},
+                    )
+                }
+            }
+
+            // WHEN
+            onNodeWithText("Cancel").performClick()
+            runOnIdle { tab.value = completed }
+            onNodeWithText("Rerun").performClick()
+
+            // THEN
+            assertEquals(0, cancelled)
+            assertEquals(0, rerun)
+        }
+
+    @Test
     fun `when searching output should navigate to offscreen matches and wrap`() =
         runDesktopComposeUiTest {
             // GIVEN
             val tab = completedTab("First", disableAutoScroll = true)
-            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} } }
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} } }
 
             // WHEN
             onNodeWithText("Search output").performTextInput("section 99")
@@ -67,7 +130,7 @@ class CommandWindowUiTest {
             // GIVEN
             val tab = completedTab("First", disableAutoScroll = true)
             var saved: String? = null
-            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) { saved = it } } }
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) { saved = it } } }
 
             // WHEN
             onNodeWithText("Save").performClick()
@@ -82,7 +145,7 @@ class CommandWindowUiTest {
             // GIVEN
             val first = completedTab("First", disableAutoScroll = true)
             val second = completedTab("Second", disableAutoScroll = true)
-            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) {} } }
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false, {}, {}) {} } }
 
             // WHEN
             repeat(4) { onNodeWithContentDescription("Decrease output text size").performClick() }
@@ -103,7 +166,7 @@ class CommandWindowUiTest {
             // GIVEN
             val first = completedTab("First", disableAutoScroll = true)
             val second = completedTab("Second", disableAutoScroll = true)
-            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) {} } }
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false, {}, {}) {} } }
 
             onNodeWithText("First section 0").assertIsDisplayed()
             onNodeWithText("First section 99").assertDoesNotExist()
@@ -129,7 +192,7 @@ class CommandWindowUiTest {
             val tab = completedTab("First", disableAutoScroll = false)
 
             // WHEN
-            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} } }
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} } }
 
             // THEN
             onNodeWithText("First section 99").assertIsDisplayed()
@@ -143,7 +206,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} }
                 }
             }
 
@@ -163,7 +226,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} }
                 }
             }
 

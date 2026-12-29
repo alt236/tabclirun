@@ -27,6 +27,8 @@ internal class CommandRunner {
                 InternalResult(exitCode, lines)
             } catch (e: ExecuteException) {
                 InternalResult(e.exitValue, collector.lines)
+            } catch (e: CommandCancelledBeforeStart) {
+                InternalResult(-1, emptyList())
             } catch (e: Exception) {
                 e.toResult()
             }

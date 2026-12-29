@@ -4,15 +4,29 @@ import dev.alt236.tabclirun.libs.exec.result.CommandOutput
 import org.apache.commons.exec.CommandLine
 import org.apache.commons.exec.DefaultExecutor
 import org.apache.commons.exec.PumpStreamHandler
+import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.measureTime
 
 class CommandExecutor(
     private val verbose: Boolean,
 ) {
-    fun executeCommand(command: String): CommandOutput {
+    @JvmOverloads
+    fun executeCommand(
+        command: String,
+        cancellation: CommandCancellation = CommandCancellation(),
+    ): CommandOutput {
         val collector = OutputCollector()
-        val executor = DefaultExecutor.builder().get()
+
+        @Suppress("DEPRECATION")
+        val executor =
+            object : DefaultExecutor() {
+                override fun launch(
+                    command: CommandLine,
+                    env: Map<String, String>?,
+                    workingDirectory: Path,
+                ): Process = cancellation.launch { super.launch(command, env, workingDirectory) }
+            }
         executor.streamHandler = PumpStreamHandler(collector.outStream, collector.errStream)
 
         val commandline = CommandLine.parse(command)
