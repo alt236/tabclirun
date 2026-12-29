@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -97,6 +98,7 @@ internal fun CommandWindow(
     noFormatting: Boolean,
 ) {
     var selected by remember { mutableIntStateOf(0) }
+    var outputTextSize by remember { mutableIntStateOf(16) }
     if (tabs.isEmpty()) {
         Text("No commands configured", modifier = Modifier.padding(16.dp))
         return
@@ -123,7 +125,15 @@ internal fun CommandWindow(
             }
         }
         val (verticalScroll, horizontalScroll, initialized) = scrollStates[selected]
-        CommandContent(tabs[selected], verticalScroll, horizontalScroll, initialized, noFormatting)
+        CommandContent(
+            tabs[selected],
+            verticalScroll,
+            horizontalScroll,
+            initialized,
+            noFormatting,
+            outputTextSize,
+            onTextSizeChange = { outputTextSize = it },
+        )
     }
 }
 
@@ -162,6 +172,8 @@ private fun CommandContent(
     horizontalScroll: ScrollState,
     initialized: MutableState<Boolean>,
     noFormatting: Boolean,
+    outputTextSize: Int,
+    onTextSizeChange: (Int) -> Unit,
 ) {
     val command = tab.command
     var showInfo by remember(command) { mutableStateOf(false) }
@@ -198,6 +210,21 @@ private fun CommandContent(
                 Icon(Icons.Default.Info, contentDescription = "Output information")
             }
             TextButton(
+                onClick = { onTextSizeChange(outputTextSize - 2) },
+                enabled = outputTextSize > 8,
+                modifier = Modifier.semantics { contentDescription = "Decrease output text size" },
+            ) {
+                Text("-")
+            }
+            Text("$outputTextSize sp")
+            TextButton(
+                onClick = { onTextSizeChange(outputTextSize + 2) },
+                enabled = outputTextSize < 32,
+                modifier = Modifier.semantics { contentDescription = "Increase output text size" },
+            ) {
+                Text("+")
+            }
+            TextButton(
                 onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(tab.text.text))) } },
                 enabled = tab.status !is CommandStatus.Running,
             ) {
@@ -216,9 +243,21 @@ private fun CommandContent(
                     val uniformColor = tab.uniformTextColor
                     itemsIndexed(tab.chunks) { _, chunk ->
                         if (uniformColor != null) {
-                            Text(chunk.text, color = uniformColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                            Text(
+                                chunk.text,
+                                color = uniformColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                            )
                         } else {
-                            Text(chunk, color = textColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                            Text(
+                                chunk,
+                                color = textColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
