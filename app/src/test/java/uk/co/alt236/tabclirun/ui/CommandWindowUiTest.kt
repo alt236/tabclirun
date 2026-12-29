@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import dev.alt236.tabclirun.libs.config.Command
@@ -29,6 +30,22 @@ import kotlin.time.Duration
 
 @OptIn(ExperimentalTestApi::class)
 class CommandWindowUiTest {
+    @Test
+    fun `when searching output should navigate to offscreen matches and wrap`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val tab = completedTab("First", disableAutoScroll = true)
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) } }
+
+            // WHEN
+            onNodeWithText("Search output").performTextInput("section 99")
+
+            // THEN
+            onNodeWithText("First section 99").assertIsDisplayed()
+            onNodeWithText("Next").performClick()
+            onNodeWithText("First section 99").assertIsDisplayed()
+        }
+
     @Test
     fun `when switching tabs should preserve each output scroll position`() =
         runDesktopComposeUiTest {
