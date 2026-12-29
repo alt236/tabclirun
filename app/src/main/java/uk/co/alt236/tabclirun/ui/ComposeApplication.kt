@@ -262,6 +262,7 @@ private fun CommandContent(
     onSaveOutput: (String) -> Unit,
 ) {
     val command = tab.command
+    val isBusy = tab.status is CommandStatus.Running || tab.status is CommandStatus.Stopping
     var showInfo by remember(command) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -352,13 +353,13 @@ private fun CommandContent(
             }
             TextButton(
                 onClick = { onSaveOutput(tab.text.text) },
-                enabled = tab.status !is CommandStatus.Running && tab.status !is CommandStatus.Stopping,
+                enabled = !isBusy,
             ) {
                 Text("Save")
             }
             TextButton(
                 onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(tab.text.text))) } },
-                enabled = tab.status !is CommandStatus.Running && tab.status !is CommandStatus.Stopping,
+                enabled = !isBusy,
             ) {
                 Text("Copy all")
             }
@@ -369,16 +370,17 @@ private fun CommandContent(
                 onValueChange = { query = it },
                 label = { Text("Search output") },
                 singleLine = true,
+                enabled = !isBusy,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            if (query.isNotEmpty() && searchFinished && match == null) Text("No matches")
+            if (!isBusy && query.isNotEmpty() && searchFinished && match == null) Text("No matches")
             TextButton(
                 onClick = { match?.let { request = it.offset - 1 to false } },
-                enabled = match != null,
+                enabled = !isBusy && match != null,
             ) { Text("Previous") }
             TextButton(
                 onClick = { match?.let { request = it.offset + 1 to true } },
-                enabled = match != null,
+                enabled = !isBusy && match != null,
             ) { Text("Next") }
         }
         Box(

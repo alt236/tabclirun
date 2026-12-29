@@ -65,6 +65,7 @@ class CommandWindowUiTest {
             // WHEN / THEN
             onNodeWithText("Save").assertIsNotEnabled()
             onNodeWithText("Copy all").assertIsNotEnabled()
+            onNodeWithText("Search output").assertIsNotEnabled()
         }
 
     @Test
