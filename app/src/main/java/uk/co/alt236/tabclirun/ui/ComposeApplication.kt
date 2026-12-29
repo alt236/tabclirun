@@ -119,7 +119,7 @@ internal fun CommandWindow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatusIcon(tab.status)
-                        Text(tabTitle(tab))
+                        Text(tab.command.name)
                     }
                 }
             }
@@ -136,12 +136,6 @@ internal fun CommandWindow(
         )
     }
 }
-
-internal fun tabTitle(tab: CommandTabState): String =
-    when (val status = tab.status) {
-        is CommandStatus.Completed -> "${tab.command.name} (${status.output.lines.size})"
-        else -> tab.command.name
-    }
 
 @Composable
 private fun StatusIcon(status: CommandStatus) {

@@ -170,28 +170,6 @@ class CommandTabsTest {
         }
 
     @Test
-    fun `when a command completes should show its output line count in the tab title`() {
-        // GIVEN
-        val command = command("example", "example")
-        val success = output("example", 0, listOf(Line("out", false), Line("err", true)))
-        val failed = output("example", 1)
-
-        // WHEN / THEN
-        assertEquals("example (2)", tabTitle(CommandTabState(command, CommandStatus.Completed(success))))
-        assertEquals("example (0)", tabTitle(CommandTabState(command, CommandStatus.Completed(failed))))
-    }
-
-    @Test
-    fun `when output is unavailable should show the tab title without a line count`() {
-        // GIVEN
-        val command = command("example", "example")
-
-        // WHEN / THEN
-        assertEquals("example", tabTitle(CommandTabState(command, CommandStatus.Running)))
-        assertEquals("example", tabTitle(CommandTabState(command, CommandStatus.Failed("error"))))
-    }
-
-    @Test
     fun `when commands complete should update the matching tabs independently`() =
         runTest {
             // GIVEN
