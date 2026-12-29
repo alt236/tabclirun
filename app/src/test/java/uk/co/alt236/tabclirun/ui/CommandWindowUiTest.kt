@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +44,27 @@ class CommandWindowUiTest {
 
             // THEN
             assertEquals(tab.text.text, saved)
+        }
+
+    @Test
+    fun `when changing output text size should apply bounds and retain size across tabs`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val first = completedTab("First", disableAutoScroll = true)
+            val second = completedTab("Second", disableAutoScroll = true)
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) {} } }
+
+            // WHEN
+            repeat(4) { onNodeWithContentDescription("Decrease output text size").performClick() }
+
+            // THEN
+            onNodeWithText("8 sp").assertIsDisplayed()
+            onNodeWithContentDescription("Decrease output text size").assertIsNotEnabled()
+            onNodeWithText("Second (100)").performClick()
+            onNodeWithText("8 sp").assertIsDisplayed()
+            repeat(12) { onNodeWithContentDescription("Increase output text size").performClick() }
+            onNodeWithText("32 sp").assertIsDisplayed()
+            onNodeWithContentDescription("Increase output text size").assertIsNotEnabled()
         }
 
     @Test

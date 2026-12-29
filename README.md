@@ -43,6 +43,8 @@ longer than 5,000 lines are split further. Selection is limited to loaded
 sections; use **Copy all** to copy the complete displayed output, including
 verbose details or an error message.
 Use **Save** to write the complete displayed output to a UTF-8 text file.
+Use the minus and plus buttons to change the output text size for all tabs
+during the current session.
 
 ## Sample settings file
 
