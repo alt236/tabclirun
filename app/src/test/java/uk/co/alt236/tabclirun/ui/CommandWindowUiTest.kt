@@ -32,6 +32,21 @@ import kotlin.time.Duration
 @OptIn(ExperimentalTestApi::class)
 class CommandWindowUiTest {
     @Test
+    fun `tab titles should show command names without output line counts`() =
+        runDesktopComposeUiTest {
+            val completed = completedTab("Completed", disableAutoScroll = true)
+            val running = completedTab("Running", disableAutoScroll = true).copy(status = CommandStatus.Running)
+            val failed = completedTab("Failed", disableAutoScroll = true).copy(status = CommandStatus.Failed("error"))
+
+            setContent { MaterialTheme { CommandWindow(listOf(completed, running, failed), noFormatting = false) } }
+
+            onNodeWithText("Completed").assertIsDisplayed()
+            onNodeWithText("Running").assertIsDisplayed()
+            onNodeWithText("Failed").assertIsDisplayed()
+            onNodeWithText("Completed (100)").assertDoesNotExist()
+        }
+
+    @Test
     fun `when changing output text size should apply bounds and retain size across tabs`() =
         runDesktopComposeUiTest {
             // GIVEN
@@ -45,7 +60,7 @@ class CommandWindowUiTest {
             // THEN
             onNodeWithText("8 sp").assertIsDisplayed()
             onNodeWithContentDescription("Decrease output text size").assertIsNotEnabled()
-            onNodeWithText("Second (100)").performClick()
+            onNodeWithText("Second").performClick()
             onNodeWithText("8 sp").assertIsDisplayed()
             repeat(12) { onNodeWithContentDescription("Increase output text size").performClick() }
             onNodeWithText("32 sp").assertIsDisplayed()
@@ -66,14 +81,14 @@ class CommandWindowUiTest {
             // WHEN
             onNodeWithTag("output-list").performScrollToIndex(30)
             onNodeWithText("First section 30").assertIsDisplayed()
-            onNodeWithText("Second (100)").performClick()
+            onNodeWithText("Second").performClick()
             onNodeWithTag("output-list").performScrollToIndex(60)
             onNodeWithText("Second section 60").assertIsDisplayed()
-            onNodeWithText("First (100)").performClick()
+            onNodeWithText("First").performClick()
 
             // THEN
             onNodeWithText("First section 30").assertIsDisplayed()
-            onNodeWithText("Second (100)").performClick()
+            onNodeWithText("Second").performClick()
             onNodeWithText("Second section 60").assertIsDisplayed()
         }
 
