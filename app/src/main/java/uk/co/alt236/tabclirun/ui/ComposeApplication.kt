@@ -58,6 +58,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -66,7 +67,10 @@ import dev.alt236.tabclirun.libs.exec.CommandExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.awt.FileDialog
 import java.awt.datatransfer.StringSelection
+import java.io.File
+import java.io.IOException
 
 object ComposeApplication {
     @JvmStatic
@@ -82,6 +86,26 @@ object ComposeApplication {
         ) {
             MaterialTheme {
                 val scope = rememberCoroutineScope()
+                val saver = remember { OutputFileSaver(Dispatchers.IO) }
+                var pendingSave by remember { mutableStateOf<Pair<File, String>?>(null) }
+                var saveError by remember { mutableStateOf<String?>(null) }
+
+                fun save(
+                    file: File,
+                    text: String,
+                    replaceExisting: Boolean = false,
+                ) {
+                    scope.launch {
+                        try {
+                            saver.save(file.toPath(), text, replaceExisting)
+                        } catch (e: IOException) {
+                            saveError = e.message ?: e.javaClass.simpleName
+                        } catch (e: SecurityException) {
+                            saveError = e.message ?: e.javaClass.simpleName
+                        }
+                    }
+                }
+
                 val controller =
                     remember(commands, verbose, noFormatting) {
                         val executor = CommandExecutor(verbose)
@@ -89,7 +113,50 @@ object ComposeApplication {
                     }
                 val tabs by controller.tabs.collectAsState()
                 LaunchedEffect(controller) { controller.start() }
-                CommandWindow(tabs, noFormatting)
+                CommandWindow(tabs, noFormatting) { text ->
+                    try {
+                        val dialog = FileDialog(window, "Save output", FileDialog.SAVE)
+                        try {
+                            dialog.isVisible = true
+                            val name = dialog.file
+                            val directory = dialog.directory
+                            if (name != null) {
+                                if (directory == null) {
+                                    saveError = "No destination directory was selected."
+                                } else {
+                                    val file = File(directory, name)
+                                    if (file.exists()) pendingSave = file to text else save(file, text)
+                                }
+                            }
+                        } finally {
+                            dialog.dispose()
+                        }
+                    } catch (e: SecurityException) {
+                        saveError = e.message ?: e.javaClass.simpleName
+                    }
+                }
+                pendingSave?.let { (file, text) ->
+                    AlertDialog(
+                        onDismissRequest = { pendingSave = null },
+                        title = { Text("Replace existing file?") },
+                        text = { Text("The file ${file.name} already exists.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pendingSave = null
+                                save(file, text, replaceExisting = true)
+                            }) { Text("Replace") }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingSave = null }) { Text("Cancel") } },
+                    )
+                }
+                saveError?.let { error ->
+                    AlertDialog(
+                        onDismissRequest = { saveError = null },
+                        title = { Text("Could not save output") },
+                        text = { Text(error) },
+                        confirmButton = { TextButton(onClick = { saveError = null }) { Text("Close") } },
+                    )
+                }
             }
         }
     }
@@ -99,8 +166,10 @@ object ComposeApplication {
 internal fun CommandWindow(
     tabs: List<CommandTabState>,
     noFormatting: Boolean,
+    onSaveOutput: (String) -> Unit,
 ) {
     var selected by remember { mutableIntStateOf(0) }
+    var outputTextSize by remember { mutableIntStateOf(16) }
     if (tabs.isEmpty()) {
         Text("No commands configured", modifier = Modifier.padding(16.dp))
         return
@@ -127,7 +196,16 @@ internal fun CommandWindow(
             }
         }
         val (verticalScroll, horizontalScroll, initialized) = scrollStates[selected]
-        CommandContent(tabs[selected], verticalScroll, horizontalScroll, initialized, noFormatting)
+        CommandContent(
+            tabs[selected],
+            verticalScroll,
+            horizontalScroll,
+            initialized,
+            noFormatting,
+            outputTextSize,
+            onTextSizeChange = { outputTextSize = it },
+            onSaveOutput = onSaveOutput,
+        )
     }
 }
 
@@ -166,6 +244,9 @@ private fun CommandContent(
     horizontalScroll: ScrollState,
     initialized: MutableState<Boolean>,
     noFormatting: Boolean,
+    outputTextSize: Int,
+    onTextSizeChange: (Int) -> Unit,
+    onSaveOutput: (String) -> Unit,
 ) {
     val command = tab.command
     var showInfo by remember(command) { mutableStateOf(false) }
@@ -228,6 +309,27 @@ private fun CommandContent(
                 Icon(Icons.Default.Info, contentDescription = "Output information")
             }
             TextButton(
+                onClick = { onTextSizeChange(outputTextSize - 2) },
+                enabled = outputTextSize > 8,
+                modifier = Modifier.semantics { contentDescription = "Decrease output text size" },
+            ) {
+                Text("-")
+            }
+            Text("$outputTextSize sp")
+            TextButton(
+                onClick = { onTextSizeChange(outputTextSize + 2) },
+                enabled = outputTextSize < 32,
+                modifier = Modifier.semantics { contentDescription = "Increase output text size" },
+            ) {
+                Text("+")
+            }
+            TextButton(
+                onClick = { onSaveOutput(tab.text.text) },
+                enabled = tab.status !is CommandStatus.Running,
+            ) {
+                Text("Save")
+            }
+            TextButton(
                 onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(tab.text.text))) } },
                 enabled = tab.status !is CommandStatus.Running,
             ) {
@@ -280,13 +382,26 @@ private fun CommandContent(
                                 highlighted,
                                 color = uniformColor ?: textColor,
                                 fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
                                 softWrap = false,
                                 onTextLayout = { matchLayout = it },
                             )
                         } else if (uniformColor != null) {
-                            Text(chunk.text, color = uniformColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                            Text(
+                                chunk.text,
+                                color = uniformColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                            )
                         } else {
-                            Text(chunk, color = textColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                            Text(
+                                chunk,
+                                color = textColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
