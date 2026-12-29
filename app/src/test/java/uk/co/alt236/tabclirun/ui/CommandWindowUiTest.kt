@@ -32,12 +32,27 @@ import kotlin.time.Duration
 @OptIn(ExperimentalTestApi::class)
 class CommandWindowUiTest {
     @Test
+    fun `when saving should request complete output including unloaded sections`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val tab = completedTab("First", disableAutoScroll = true)
+            var saved: String? = null
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) { saved = it } } }
+
+            // WHEN
+            onNodeWithText("Save").performClick()
+
+            // THEN
+            assertEquals(tab.text.text, saved)
+        }
+
+    @Test
     fun `when changing output text size should apply bounds and retain size across tabs`() =
         runDesktopComposeUiTest {
             // GIVEN
             val first = completedTab("First", disableAutoScroll = true)
             val second = completedTab("Second", disableAutoScroll = true)
-            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) } }
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) {} } }
 
             // WHEN
             repeat(4) { onNodeWithContentDescription("Decrease output text size").performClick() }
@@ -58,7 +73,7 @@ class CommandWindowUiTest {
             // GIVEN
             val first = completedTab("First", disableAutoScroll = true)
             val second = completedTab("Second", disableAutoScroll = true)
-            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) } }
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) {} } }
 
             onNodeWithText("First section 0").assertIsDisplayed()
             onNodeWithText("First section 99").assertDoesNotExist()
@@ -84,7 +99,7 @@ class CommandWindowUiTest {
             val tab = completedTab("First", disableAutoScroll = false)
 
             // WHEN
-            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) } }
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} } }
 
             // THEN
             onNodeWithText("First section 99").assertIsDisplayed()
@@ -98,7 +113,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} }
                 }
             }
 
@@ -118,7 +133,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) {} }
                 }
             }
 

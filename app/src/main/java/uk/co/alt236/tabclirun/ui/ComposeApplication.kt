@@ -63,7 +63,10 @@ import dev.alt236.tabclirun.libs.exec.CommandExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.awt.FileDialog
 import java.awt.datatransfer.StringSelection
+import java.io.File
+import java.io.IOException
 
 object ComposeApplication {
     @JvmStatic
@@ -79,6 +82,26 @@ object ComposeApplication {
         ) {
             MaterialTheme {
                 val scope = rememberCoroutineScope()
+                val saver = remember { OutputFileSaver(Dispatchers.IO) }
+                var pendingSave by remember { mutableStateOf<Pair<File, String>?>(null) }
+                var saveError by remember { mutableStateOf<String?>(null) }
+
+                fun save(
+                    file: File,
+                    text: String,
+                    replaceExisting: Boolean = false,
+                ) {
+                    scope.launch {
+                        try {
+                            saver.save(file.toPath(), text, replaceExisting)
+                        } catch (e: IOException) {
+                            saveError = e.message ?: e.javaClass.simpleName
+                        } catch (e: SecurityException) {
+                            saveError = e.message ?: e.javaClass.simpleName
+                        }
+                    }
+                }
+
                 val controller =
                     remember(commands, verbose, noFormatting) {
                         val executor = CommandExecutor(verbose)
@@ -86,7 +109,50 @@ object ComposeApplication {
                     }
                 val tabs by controller.tabs.collectAsState()
                 LaunchedEffect(controller) { controller.start() }
-                CommandWindow(tabs, noFormatting)
+                CommandWindow(tabs, noFormatting) { text ->
+                    try {
+                        val dialog = FileDialog(window, "Save output", FileDialog.SAVE)
+                        try {
+                            dialog.isVisible = true
+                            val name = dialog.file
+                            val directory = dialog.directory
+                            if (name != null) {
+                                if (directory == null) {
+                                    saveError = "No destination directory was selected."
+                                } else {
+                                    val file = File(directory, name)
+                                    if (file.exists()) pendingSave = file to text else save(file, text)
+                                }
+                            }
+                        } finally {
+                            dialog.dispose()
+                        }
+                    } catch (e: SecurityException) {
+                        saveError = e.message ?: e.javaClass.simpleName
+                    }
+                }
+                pendingSave?.let { (file, text) ->
+                    AlertDialog(
+                        onDismissRequest = { pendingSave = null },
+                        title = { Text("Replace existing file?") },
+                        text = { Text("The file ${file.name} already exists.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pendingSave = null
+                                save(file, text, replaceExisting = true)
+                            }) { Text("Replace") }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingSave = null }) { Text("Cancel") } },
+                    )
+                }
+                saveError?.let { error ->
+                    AlertDialog(
+                        onDismissRequest = { saveError = null },
+                        title = { Text("Could not save output") },
+                        text = { Text(error) },
+                        confirmButton = { TextButton(onClick = { saveError = null }) { Text("Close") } },
+                    )
+                }
             }
         }
     }
@@ -96,6 +162,7 @@ object ComposeApplication {
 internal fun CommandWindow(
     tabs: List<CommandTabState>,
     noFormatting: Boolean,
+    onSaveOutput: (String) -> Unit,
 ) {
     var selected by remember { mutableIntStateOf(0) }
     var outputTextSize by remember { mutableIntStateOf(16) }
@@ -133,6 +200,7 @@ internal fun CommandWindow(
             noFormatting,
             outputTextSize,
             onTextSizeChange = { outputTextSize = it },
+            onSaveOutput = onSaveOutput,
         )
     }
 }
@@ -174,6 +242,7 @@ private fun CommandContent(
     noFormatting: Boolean,
     outputTextSize: Int,
     onTextSizeChange: (Int) -> Unit,
+    onSaveOutput: (String) -> Unit,
 ) {
     val command = tab.command
     var showInfo by remember(command) { mutableStateOf(false) }
@@ -223,6 +292,12 @@ private fun CommandContent(
                 modifier = Modifier.semantics { contentDescription = "Increase output text size" },
             ) {
                 Text("+")
+            }
+            TextButton(
+                onClick = { onSaveOutput(tab.text.text) },
+                enabled = tab.status !is CommandStatus.Running,
+            ) {
+                Text("Save")
             }
             TextButton(
                 onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(tab.text.text))) } },
