@@ -9,16 +9,22 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.sp
 import dev.alt236.tabclirun.libs.config.Command
 import dev.alt236.tabclirun.libs.exec.result.CommandOutput
 import dev.alt236.tabclirun.libs.exec.result.Line
@@ -31,6 +37,37 @@ import kotlin.time.Duration
 @OptIn(ExperimentalTestApi::class)
 class CommandWindowUiTest {
     @Test
+    fun `when rerunning with an active search should navigate to the new matching output`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val completed = completedTab("First", disableAutoScroll = false)
+            val tab = mutableStateOf(completed)
+            setContent { MaterialTheme { CommandWindow(listOf(tab.value), false, {}, {}) {} } }
+            onNodeWithText("Search output").performTextInput("section 10")
+            onNodeWithText("First section 10").assertIsDisplayed()
+
+            // WHEN
+            runOnIdle { tab.value = CommandTabState(completed.command) }
+            runOnIdle { tab.value = completed }
+
+            // THEN
+            onNodeWithText("First section 10").assertIsDisplayed()
+        }
+
+    @Test
+    fun `when a command is stopping should disable saving incomplete output`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val completed = completedTab("First", disableAutoScroll = true)
+            val tab = completed.copy(status = CommandStatus.Stopping)
+            setContent { MaterialTheme { CommandWindow(listOf(tab), false, {}, {}) {} } }
+
+            // WHEN / THEN
+            onNodeWithText("Save").assertIsNotEnabled()
+            onNodeWithText("Copy all").assertIsNotEnabled()
+        }
+
+    @Test
     fun `when using command controls should invoke the selected tab actions`() =
         runDesktopComposeUiTest {
             // GIVEN
@@ -40,7 +77,13 @@ class CommandWindowUiTest {
             var rerun = -1
             setContent {
                 MaterialTheme {
-                    CommandWindow(listOf(tab.value), noFormatting = false, onCancel = { cancelled = it }, onRerun = { rerun = it })
+                    CommandWindow(
+                        listOf(tab.value),
+                        noFormatting = false,
+                        onCancel = { cancelled = it },
+                        onRerun = { rerun = it },
+                        onSaveOutput = {},
+                    )
                 }
             }
 
@@ -55,12 +98,74 @@ class CommandWindowUiTest {
         }
 
     @Test
+    fun `when searching output should navigate to offscreen matches and wrap`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val tab = completedTab("First", disableAutoScroll = true)
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} } }
+
+            // WHEN
+            onNodeWithText("Search output").performTextInput("section 99")
+
+            // THEN
+            onNodeWithText("First section 99").assertIsDisplayed()
+            onNodeWithText("Next").performClick()
+            onNodeWithText("First section 99").assertIsDisplayed()
+            onNodeWithContentDescription("Increase output text size").performClick()
+            val node = onNodeWithText("First section 99").fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            runOnIdle { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) }
+            assertEquals(
+                18.sp,
+                layouts
+                    .single()
+                    .layoutInput.style.fontSize,
+            )
+        }
+
+    @Test
+    fun `when saving should request complete output including unloaded sections`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val tab = completedTab("First", disableAutoScroll = true)
+            var saved: String? = null
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) { saved = it } } }
+
+            // WHEN
+            onNodeWithText("Save").performClick()
+
+            // THEN
+            assertEquals(tab.text.text, saved)
+        }
+
+    @Test
+    fun `when changing output text size should apply bounds and retain size across tabs`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val first = completedTab("First", disableAutoScroll = true)
+            val second = completedTab("Second", disableAutoScroll = true)
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false, {}, {}) {} } }
+
+            // WHEN
+            repeat(4) { onNodeWithContentDescription("Decrease output text size").performClick() }
+
+            // THEN
+            onNodeWithText("8 sp").assertIsDisplayed()
+            onNodeWithContentDescription("Decrease output text size").assertIsNotEnabled()
+            onNodeWithText("Second (100)").performClick()
+            onNodeWithText("8 sp").assertIsDisplayed()
+            repeat(12) { onNodeWithContentDescription("Increase output text size").performClick() }
+            onNodeWithText("32 sp").assertIsDisplayed()
+            onNodeWithContentDescription("Increase output text size").assertIsNotEnabled()
+        }
+
+    @Test
     fun `when switching tabs should preserve each output scroll position`() =
         runDesktopComposeUiTest {
             // GIVEN
             val first = completedTab("First", disableAutoScroll = true)
             val second = completedTab("Second", disableAutoScroll = true)
-            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false, {}, {}) } }
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false, {}, {}) {} } }
 
             onNodeWithText("First section 0").assertIsDisplayed()
             onNodeWithText("First section 99").assertDoesNotExist()
@@ -86,7 +191,7 @@ class CommandWindowUiTest {
             val tab = completedTab("First", disableAutoScroll = false)
 
             // WHEN
-            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) } }
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} } }
 
             // THEN
             onNodeWithText("First section 99").assertIsDisplayed()
@@ -100,7 +205,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} }
                 }
             }
 
@@ -120,7 +225,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) {} }
                 }
             }
 

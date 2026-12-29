@@ -25,6 +25,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.LocalContentColor
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.ScrollableTabRow
 import androidx.compose.material.Tab
 import androidx.compose.material.Text
@@ -53,8 +54,12 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -63,7 +68,10 @@ import dev.alt236.tabclirun.libs.exec.CommandExecutor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.awt.FileDialog
 import java.awt.datatransfer.StringSelection
+import java.io.File
+import java.io.IOException
 
 object ComposeApplication {
     @JvmStatic
@@ -79,6 +87,26 @@ object ComposeApplication {
         ) {
             MaterialTheme {
                 val scope = rememberCoroutineScope()
+                val saver = remember { OutputFileSaver(Dispatchers.IO) }
+                var pendingSave by remember { mutableStateOf<Pair<File, String>?>(null) }
+                var saveError by remember { mutableStateOf<String?>(null) }
+
+                fun save(
+                    file: File,
+                    text: String,
+                    replaceExisting: Boolean = false,
+                ) {
+                    scope.launch {
+                        try {
+                            saver.save(file.toPath(), text, replaceExisting)
+                        } catch (e: IOException) {
+                            saveError = e.message ?: e.javaClass.simpleName
+                        } catch (e: SecurityException) {
+                            saveError = e.message ?: e.javaClass.simpleName
+                        }
+                    }
+                }
+
                 val controller =
                     remember(commands, verbose, noFormatting) {
                         val executor = CommandExecutor(verbose)
@@ -89,7 +117,50 @@ object ComposeApplication {
                 val tabs by controller.tabs.collectAsState()
                 LaunchedEffect(controller) { controller.start() }
                 DisposableEffect(controller) { onDispose { controller.close() } }
-                CommandWindow(tabs, noFormatting, controller::cancel, controller::rerun)
+                CommandWindow(tabs, noFormatting, controller::cancel, controller::rerun) { text ->
+                    try {
+                        val dialog = FileDialog(window, "Save output", FileDialog.SAVE)
+                        try {
+                            dialog.isVisible = true
+                            val name = dialog.file
+                            val directory = dialog.directory
+                            if (name != null) {
+                                if (directory == null) {
+                                    saveError = "No destination directory was selected."
+                                } else {
+                                    val file = File(directory, name)
+                                    if (file.exists()) pendingSave = file to text else save(file, text)
+                                }
+                            }
+                        } finally {
+                            dialog.dispose()
+                        }
+                    } catch (e: SecurityException) {
+                        saveError = e.message ?: e.javaClass.simpleName
+                    }
+                }
+                pendingSave?.let { (file, text) ->
+                    AlertDialog(
+                        onDismissRequest = { pendingSave = null },
+                        title = { Text("Replace existing file?") },
+                        text = { Text("The file ${file.name} already exists.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pendingSave = null
+                                save(file, text, replaceExisting = true)
+                            }) { Text("Replace") }
+                        },
+                        dismissButton = { TextButton(onClick = { pendingSave = null }) { Text("Cancel") } },
+                    )
+                }
+                saveError?.let { error ->
+                    AlertDialog(
+                        onDismissRequest = { saveError = null },
+                        title = { Text("Could not save output") },
+                        text = { Text(error) },
+                        confirmButton = { TextButton(onClick = { saveError = null }) { Text("Close") } },
+                    )
+                }
             }
         }
     }
@@ -101,8 +172,10 @@ internal fun CommandWindow(
     noFormatting: Boolean,
     onCancel: (Int) -> Unit,
     onRerun: (Int) -> Unit,
+    onSaveOutput: (String) -> Unit,
 ) {
     var selected by remember { mutableIntStateOf(0) }
+    var outputTextSize by remember { mutableIntStateOf(16) }
     if (tabs.isEmpty()) {
         Text("No commands configured", modifier = Modifier.padding(16.dp))
         return
@@ -137,6 +210,9 @@ internal fun CommandWindow(
             noFormatting,
             onCancel = { onCancel(selected) },
             onRerun = { onRerun(selected) },
+            outputTextSize = outputTextSize,
+            onTextSizeChange = { outputTextSize = it },
+            onSaveOutput = onSaveOutput,
         )
     }
 }
@@ -181,15 +257,48 @@ private fun CommandContent(
     noFormatting: Boolean,
     onCancel: () -> Unit,
     onRerun: () -> Unit,
+    outputTextSize: Int,
+    onTextSizeChange: (Int) -> Unit,
+    onSaveOutput: (String) -> Unit,
 ) {
     val command = tab.command
     var showInfo by remember(command) { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(tab.status, verticalScroll) {
+    var query by remember(command) { mutableStateOf("") }
+    var request by remember(command, tab.text, query) { mutableStateOf(0 to true) }
+    var match by remember(command, tab.text, query) { mutableStateOf<OutputMatch?>(null) }
+    var searchFinished by remember(command, tab.text, query) { mutableStateOf(false) }
+    var matchLayout by remember(command, tab.text, query, match) { mutableStateOf<TextLayoutResult?>(null) }
+    LaunchedEffect(command, tab.text, query, request) {
+        searchFinished = false
+        match =
+            kotlinx.coroutines.withContext(Dispatchers.Default) {
+                OutputSearch().find(tab.text.text, tab.chunks, query, request.first, request.second)
+            }
+        searchFinished = true
+    }
+    LaunchedEffect(match, verticalScroll) {
+        match?.let { verticalScroll.scrollToItem(it.chunkIndex) }
+    }
+    LaunchedEffect(match, matchLayout) {
+        val current = match
+        val layout = matchLayout
+        if (current != null && layout != null && layout.layoutInput.text.isNotEmpty()) {
+            val offset = current.chunkOffset.coerceIn(0, layout.layoutInput.text.length - 1)
+            val position = layout.getBoundingBox(offset)
+            verticalScroll.scrollToItem(current.chunkIndex, position.top.toInt())
+            horizontalScroll.scrollTo(position.left.toInt())
+        }
+    }
+    LaunchedEffect(tab.status, verticalScroll, query, searchFinished, match) {
         if (tab.status is CommandStatus.Running) {
             initialized.value = false
-        } else if (tab.status !is CommandStatus.Stopping && !initialized.value) {
+        } else if (tab.status !is CommandStatus.Stopping && !initialized.value && (query.isEmpty() || searchFinished)) {
+            if (match != null) {
+                initialized.value = true
+                return@LaunchedEffect
+            }
             if (!command.isDisableAutoScroll) {
                 snapshotFlow { verticalScroll.layoutInfo.totalItemsCount }.first { it == tab.chunks.size }
                 val lastIndex = tab.chunks.lastIndex
@@ -227,11 +336,50 @@ private fun CommandContent(
                 else -> TextButton(onClick = onRerun) { Text("Rerun") }
             }
             TextButton(
+                onClick = { onTextSizeChange(outputTextSize - 2) },
+                enabled = outputTextSize > 8,
+                modifier = Modifier.semantics { contentDescription = "Decrease output text size" },
+            ) {
+                Text("-")
+            }
+            Text("$outputTextSize sp")
+            TextButton(
+                onClick = { onTextSizeChange(outputTextSize + 2) },
+                enabled = outputTextSize < 32,
+                modifier = Modifier.semantics { contentDescription = "Increase output text size" },
+            ) {
+                Text("+")
+            }
+            TextButton(
+                onClick = { onSaveOutput(tab.text.text) },
+                enabled = tab.status !is CommandStatus.Running && tab.status !is CommandStatus.Stopping,
+            ) {
+                Text("Save")
+            }
+            TextButton(
                 onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(StringSelection(tab.text.text))) } },
                 enabled = tab.status !is CommandStatus.Running && tab.status !is CommandStatus.Stopping,
             ) {
                 Text("Copy all")
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search output") },
+                singleLine = true,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            if (query.isNotEmpty() && searchFinished && match == null) Text("No matches")
+            TextButton(
+                onClick = { match?.let { request = it.offset - 1 to false } },
+                enabled = match != null,
+            ) { Text("Previous") }
+            TextButton(
+                onClick = { match?.let { request = it.offset + 1 to true } },
+                enabled = match != null,
+            ) { Text("Next") }
         }
         Box(
             Modifier
@@ -243,11 +391,44 @@ private fun CommandContent(
             SelectionContainer {
                 LazyColumn(state = verticalScroll, modifier = Modifier.testTag("output-list")) {
                     val uniformColor = tab.uniformTextColor
-                    itemsIndexed(tab.chunks) { _, chunk ->
-                        if (uniformColor != null) {
-                            Text(chunk.text, color = uniformColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                    itemsIndexed(tab.chunks) { index, chunk ->
+                        val current = match?.takeIf { it.chunkIndex == index }
+                        if (current != null) {
+                            val highlighted =
+                                buildAnnotatedString {
+                                    append(chunk)
+                                    if (current.length > 0) {
+                                        addStyle(
+                                            SpanStyle(color = Color.Black, background = Color.Yellow),
+                                            current.chunkOffset,
+                                            current.chunkOffset + current.length,
+                                        )
+                                    }
+                                }
+                            Text(
+                                highlighted,
+                                color = uniformColor ?: textColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                                onTextLayout = { matchLayout = it },
+                            )
+                        } else if (uniformColor != null) {
+                            Text(
+                                chunk.text,
+                                color = uniformColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                            )
                         } else {
-                            Text(chunk, color = textColor, fontFamily = FontFamily.Monospace, softWrap = false)
+                            Text(
+                                chunk,
+                                color = textColor,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = outputTextSize.sp,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
