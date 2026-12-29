@@ -22,4 +22,8 @@ public class CommandLineOptions {
     public boolean isVerbose() {
         return commandLine.hasOption(OptionsBuilder.ARG_VERBOSE_LONG);
     }
+
+    public boolean isNoFormatting() {
+        return commandLine.hasOption(OptionsBuilder.ARG_NO_FORMATTING_LONG);
+    }
 }
