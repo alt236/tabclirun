@@ -119,6 +119,21 @@ class CommandTabsTest {
     }
 
     @Test
+    fun `when several oversized sections have blank lines should preserve every boundary`() {
+        // GIVEN
+        val section = "line\n".repeat(12_000)
+        val original = section + "\n" + section + "\nlast"
+
+        // WHEN
+        val chunks = chunkSplitter.split(AnnotatedString(original))
+
+        // THEN
+        assertEquals(7, chunks.size)
+        assertEquals(original, chunks.joinToString("\n") { it.text })
+        assertEquals("last", chunks.last().text)
+    }
+
+    @Test
     fun `when chunk ends at limit without trailing newline should not add an empty chunk`() {
         // GIVEN
         val text = AnnotatedString("line\n".repeat(4_999) + "last")

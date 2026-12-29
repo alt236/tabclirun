@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -91,7 +92,7 @@ object ComposeApplication {
 }
 
 @Composable
-private fun CommandWindow(
+internal fun CommandWindow(
     tabs: List<CommandTabState>,
     noFormatting: Boolean,
 ) {
@@ -211,7 +212,7 @@ private fun CommandContent(
                 .padding(8.dp),
         ) {
             SelectionContainer {
-                LazyColumn(state = verticalScroll) {
+                LazyColumn(state = verticalScroll, modifier = Modifier.testTag("output-list")) {
                     val uniformColor = tab.uniformTextColor
                     itemsIndexed(tab.chunks) { _, chunk ->
                         if (uniformColor != null) {

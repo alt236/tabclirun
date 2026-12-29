@@ -24,6 +24,7 @@ commons-exec = { module = "org.apache.commons:commons-exec", version.ref = "comm
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 compose-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "compose-icons" }
+compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test-desktop", version.ref = "compose" }
 google-gson = { module = "com.google.code.gson:gson", version.ref = "google-gson" }
 jsr305 = { module = "com.google.code.findbugs:jsr305", version.ref = "jsr305" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter" }

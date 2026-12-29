@@ -67,5 +67,6 @@ dependencies {
 
     testImplementation libs.junit.jupiter
     testImplementation libs.kotlinx.coroutines.test
+    testImplementation libs.compose.ui.test
     testRuntimeOnly libs.junit.platform.launcher
 }

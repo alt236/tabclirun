@@ -11,15 +11,15 @@ internal class OutputChunkSplitter {
         val spans = text.spanStyles
         var spanIndex = 0
         var start = 0
+        var separator = text.text.indexOf("\n\n")
         while (true) {
-            val separator = text.text.indexOf("\n\n", start)
             val sectionEnd = if (separator >= 0 && separator + 2 < text.length) separator + 1 else text.length
             var newline = start - 1
-            repeat(MAX_CHUNK_LINES) {
-                if (newline < sectionEnd) {
-                    val next = text.text.indexOf('\n', newline + 1)
-                    newline = if (next < 0 || next >= sectionEnd) sectionEnd else next
-                }
+            var lineCount = 0
+            while (lineCount < MAX_CHUNK_LINES && newline < sectionEnd) {
+                val next = text.text.indexOf('\n', newline + 1)
+                newline = if (next < 0 || next >= sectionEnd) sectionEnd else next
+                lineCount++
             }
             val end =
                 if (newline < sectionEnd && newline + 1 < sectionEnd) {
@@ -43,6 +43,7 @@ internal class OutputChunkSplitter {
             if (end == text.length) break
             // SelectionContainer inserts a newline when copying between Text components.
             start = end + 1
+            if (end == sectionEnd) separator = text.text.indexOf("\n\n", start)
         }
         return chunks
     }
