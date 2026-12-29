@@ -2,6 +2,7 @@ package uk.co.alt236.tabclirun.ui
 
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -30,12 +31,36 @@ import kotlin.time.Duration
 @OptIn(ExperimentalTestApi::class)
 class CommandWindowUiTest {
     @Test
+    fun `when using command controls should invoke the selected tab actions`() =
+        runDesktopComposeUiTest {
+            // GIVEN
+            val completed = completedTab("First", disableAutoScroll = true)
+            val tab = mutableStateOf(CommandTabState(completed.command))
+            var cancelled = -1
+            var rerun = -1
+            setContent {
+                MaterialTheme {
+                    CommandWindow(listOf(tab.value), noFormatting = false, onCancel = { cancelled = it }, onRerun = { rerun = it })
+                }
+            }
+
+            // WHEN
+            onNodeWithText("Cancel").performClick()
+            runOnIdle { tab.value = completed }
+            onNodeWithText("Rerun").performClick()
+
+            // THEN
+            assertEquals(0, cancelled)
+            assertEquals(0, rerun)
+        }
+
+    @Test
     fun `when switching tabs should preserve each output scroll position`() =
         runDesktopComposeUiTest {
             // GIVEN
             val first = completedTab("First", disableAutoScroll = true)
             val second = completedTab("Second", disableAutoScroll = true)
-            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false) } }
+            setContent { MaterialTheme { CommandWindow(listOf(first, second), noFormatting = false, {}, {}) } }
 
             onNodeWithText("First section 0").assertIsDisplayed()
             onNodeWithText("First section 99").assertDoesNotExist()
@@ -61,7 +86,7 @@ class CommandWindowUiTest {
             val tab = completedTab("First", disableAutoScroll = false)
 
             // WHEN
-            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) } }
+            setContent { MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) } }
 
             // THEN
             onNodeWithText("First section 99").assertIsDisplayed()
@@ -75,7 +100,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) }
                 }
             }
 
@@ -95,7 +120,7 @@ class CommandWindowUiTest {
             val clipboard = FakeClipboard()
             setContent {
                 CompositionLocalProvider(LocalClipboard provides clipboard) {
-                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false) }
+                    MaterialTheme { CommandWindow(listOf(tab), noFormatting = false, {}, {}) }
                 }
             }
 

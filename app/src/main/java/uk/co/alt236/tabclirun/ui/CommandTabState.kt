@@ -8,6 +8,12 @@ import dev.alt236.tabclirun.libs.exec.result.CommandOutput
 internal sealed interface CommandStatus {
     data object Running : CommandStatus
 
+    data object Stopping : CommandStatus
+
+    data class Cancelled(
+        val output: CommandOutput,
+    ) : CommandStatus
+
     data class Completed(
         val output: CommandOutput,
     ) : CommandStatus
@@ -24,6 +30,7 @@ internal data class CommandTabState(
     val uniformTextColor: Color? = null,
     val outputCharacters: Long? = null,
     val chunks: List<AnnotatedString> = listOf(text),
+    val controlError: String? = null,
 )
 
 internal enum class RenderMode(
@@ -39,7 +46,7 @@ internal fun renderMode(
     noFormatting: Boolean,
 ): RenderMode? =
     when {
-        tab.status is CommandStatus.Running -> null
+        tab.status is CommandStatus.Running || tab.status is CommandStatus.Stopping -> null
         noFormatting -> RenderMode.PlainUnformatted
         tab.uniformTextColor != null -> RenderMode.PlainSingleColor
         else -> RenderMode.Styled
